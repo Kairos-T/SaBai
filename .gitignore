@@ -8,3 +8,4 @@ riderModule.iml
 node_modules/
 # Test run reports
 SaBai.Tests/TestResults/
+*.cookie

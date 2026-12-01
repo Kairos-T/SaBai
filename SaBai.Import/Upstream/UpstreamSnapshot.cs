@@ -39,7 +39,17 @@ public sealed class UpstreamSnapshot
     {
         async Task<IReadOnlyList<T>> List<T>(string procedure, object? input = null)
         {
-            var rows = await upstream.QueryAsync<List<T>>(procedure, input, ct);
+            var rows = await upstream.QueryIfAvailableAsync<List<T>>(
+                procedure,
+                input,
+                ct,
+                message => log($"  skipping unavailable procedure: {message}")
+            );
+            if (rows is null)
+            {
+                return [];
+            }
+
             log($"  {procedure}: {rows.Count}");
             return rows;
         }
@@ -56,15 +66,24 @@ public sealed class UpstreamSnapshot
         var broadcasts = await List<UpBroadcast>(P.BroadcastsList, new { since = 0 });
 
         // Per-visit records. The client's semaphore bounds how many run at once.
+        log($"Fetching per-visit records for {visits.Count} visits...");
+        var completedVisits = 0;
         var perVisit = await Task.WhenAll(
             visits.Select(async visit =>
             {
-                var vitals = await upstream.QueryAsync<UpVitals?>(P.VitalsByVisit, new { visitId = visit.Id }, ct);
-                var eyesight = await upstream.QueryAsync<UpEyesight?>(P.EyesightByVisit, new { visitId = visit.Id }, ct);
-                var consults = await upstream.QueryAsync<List<UpConsult>>(P.ConsultsByVisit, new { visitId = visit.Id }, ct);
+                var onMissing = (string message) => log($"  skipping unavailable procedure: {message}");
+                var vitals = await upstream.QueryIfAvailableAsync<UpVitals>(P.VitalsByVisit, new { visitId = visit.Id }, ct, onMissing);
+                var eyesight = await upstream.QueryIfAvailableAsync<UpEyesight>(P.EyesightByVisit, new { visitId = visit.Id }, ct, onMissing);
+                var consults = await upstream.QueryIfAvailableAsync<List<UpConsult>>(P.ConsultsByVisit, new { visitId = visit.Id }, ct, onMissing) ?? [];
                 var puberty = vitals is null
                     ? null
-                    : await upstream.QueryAsync<UpPuberty?>(P.PubertyByVitals, new { vitalId = vitals.Id }, ct);
+                    : await upstream.QueryIfAvailableAsync<UpPuberty>(P.PubertyByVitals, new { vitalId = vitals.Id }, ct, onMissing);
+                var completed = Interlocked.Increment(ref completedVisits);
+                if (completed % 100 == 0 || completed == visits.Count)
+                {
+                    log($"  per-visit records: {completed}/{visits.Count}");
+                }
+
                 return (vitals, eyesight, consults, puberty);
             })
         );

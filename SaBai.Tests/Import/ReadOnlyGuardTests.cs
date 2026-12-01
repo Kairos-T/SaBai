@@ -126,6 +126,31 @@ public sealed class ReadOnlyGuardTests
     }
 
     [Test]
+    public async Task Client_SkipsAndCachesProceduresThatUpstreamDoesNotImplement()
+    {
+        var transport = new RecordingHandler(
+            """{"error":{"json":{"message":"No procedure found on path \"referralPartnersRouter.list\"","code":-32004,"data":{"code":"NOT_FOUND","httpStatus":404}}}}""",
+            HttpStatusCode.NotFound
+        );
+        using var client = new UpstreamClient(Upstream, Credential(), transport: transport);
+
+        var first = await client.QueryIfAvailableAsync<List<object>>(
+            UpstreamClient.Procedures.ReferralPartnersList,
+            null,
+            CancellationToken.None
+        );
+        var second = await client.QueryIfAvailableAsync<List<object>>(
+            UpstreamClient.Procedures.ReferralPartnersList,
+            null,
+            CancellationToken.None
+        );
+
+        await Assert.That(first).IsNull();
+        await Assert.That(second).IsNull();
+        await Assert.That(client.RequestCount).IsEqualTo(1);
+    }
+
+    [Test]
     public async Task Client_RetriesTransientFailuresWithGetsOnly()
     {
         var transport = new RecordingHandler("""{"result":{"data":{"json":[]}}}""", HttpStatusCode.ServiceUnavailable, failures: 2);

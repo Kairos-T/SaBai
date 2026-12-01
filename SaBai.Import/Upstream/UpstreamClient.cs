@@ -1,4 +1,5 @@
 using System.Net;
+using System.Collections.Concurrent;
 using System.Text.Json;
 
 namespace SaBai.Import.Upstream;
@@ -62,6 +63,7 @@ public sealed class UpstreamClient : IDisposable
     private readonly Uri _trpcBase;
     private readonly UpstreamCredential _credential;
     private readonly SemaphoreSlim _gate;
+    private readonly ConcurrentDictionary<string, byte> _missingProcedures = new(StringComparer.Ordinal);
     private readonly int _maxAttempts;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
 
@@ -107,6 +109,62 @@ public sealed class UpstreamClient : IDisposable
         var uri = BuildUri(procedure, input);
         var element = await SendAsync(uri, procedure, ct);
         return element.Deserialize<T>(Json)!;
+    }
+
+    /// <summary>Queries a procedure, returning null when upstream does not implement that route.</summary>
+    public async Task<T?> QueryIfAvailableAsync<T>(
+        string procedure,
+        object? input,
+        CancellationToken ct,
+        Action<string>? onMissingProcedure = null
+    )
+    {
+        var inputJson = input is null ? "(none)" : JsonSerializer.Serialize(input, Json);
+
+        if (_missingProcedures.ContainsKey(procedure))
+        {
+            Console.Error.WriteLine($"  [upstream] skip {procedure}: known missing on this upstream (input={inputJson})");
+            return default;
+        }
+
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var requestsBefore = _requests;
+        try
+        {
+            // BuildUri also enforces the read-only allowlist; the URI carries no credentials.
+            Console.Error.WriteLine(
+                $"  [upstream] -> GET {BuildUri(procedure, input)} (procedure={procedure}, input={inputJson}, "
+                    + $"expecting={typeof(T).Name})"
+            );
+            var result = await QueryAsync<T>(procedure, input, ct);
+            Console.Error.WriteLine(
+                $"  [upstream] <- ok {procedure} in {started.ElapsedMilliseconds}ms "
+                    + $"({_requests - requestsBefore} HTTP attempt(s) incl. retries from all callers)"
+            );
+            return result;
+        }
+        catch (UpstreamException ex) when (ex.IsMissingProcedure)
+        {
+            var firstTime = _missingProcedures.TryAdd(procedure, 0);
+            Console.Error.WriteLine(
+                $"  [upstream] <- missing {procedure} after {started.ElapsedMilliseconds}ms "
+                    + $"(HTTP {(int)ex.Status} {ex.Code}); {(firstTime ? "marking unavailable" : "already marked")}"
+            );
+            if (firstTime)
+            {
+                onMissingProcedure?.Invoke(ex.Message);
+            }
+
+            return default;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Console.Error.WriteLine(
+                $"  [upstream] <- FAILED {procedure} after {started.ElapsedMilliseconds}ms "
+                    + $"(input={inputJson}): {ex.Message}"
+            );
+            throw;
+        }
     }
 
     /// <summary>The request URI for a call; refuses anything not on the allowlist.</summary>
@@ -269,4 +327,11 @@ public sealed class UpstreamException(string procedure, HttpStatusCode status, s
     public HttpStatusCode Status { get; } = status;
 
     public string? Code { get; } = code;
+
+    public string Detail { get; } = message;
+
+    public bool IsMissingProcedure =>
+        Status == HttpStatusCode.NotFound
+        && Code == "NOT_FOUND"
+        && Detail.StartsWith("No procedure found on path", StringComparison.Ordinal);
 }

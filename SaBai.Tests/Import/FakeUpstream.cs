@@ -83,7 +83,7 @@ public sealed class FakeUpstream : IAsyncDisposable
         var procedure = path[prefix.Length..];
         if (!_dataset.TryGetPropertyValue(procedure, out var node))
         {
-            await WriteAsync(http, 404, Error("NOT_FOUND", 404));
+            await WriteAsync(http, 404, Error("NOT_FOUND", 404, $"No procedure found on path \"{procedure}\""));
             return;
         }
 
@@ -110,14 +110,14 @@ public sealed class FakeUpstream : IAsyncDisposable
         });
     }
 
-    private static JsonObject Error(string code, int status) =>
+    private static JsonObject Error(string code, int status, string? message = null) =>
         new()
         {
             ["error"] = new JsonObject
             {
                 ["json"] = new JsonObject
                 {
-                    ["message"] = code,
+                    ["message"] = message ?? code,
                     ["code"] = -32001,
                     ["data"] = new JsonObject { ["code"] = code, ["httpStatus"] = status },
                 },

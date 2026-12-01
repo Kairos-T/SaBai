@@ -113,7 +113,6 @@ public sealed class ImportIntegrationTests(AppFixture fixture)
             ["eyesightRouter.getByVisitId"] = new JsonObject(),
             ["consultsRouter.getByVisitId"] = new JsonObject { [$"{offset + 2}"] = new JsonArray() },
             ["referralRouter.list"] = new JsonArray(),
-            ["referralPartnersRouter.list"] = new JsonArray(),
             ["medicationActiveIngredientsRouter.list"] = new JsonArray(),
             ["medicationBrandRouter.list"] = new JsonArray(),
             ["medicationStockRouter.list"] = new JsonArray(),

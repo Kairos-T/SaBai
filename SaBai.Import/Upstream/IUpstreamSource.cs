@@ -42,11 +42,12 @@ public sealed class TrpcUpstreamSource(UpstreamClient client, MediaDownloader do
     public async Task<UpstreamSnapshot> FetchSnapshotAsync(Action<string> log, CancellationToken ct) =>
         await UpstreamSnapshot.FetchAsync(client, log, ct);
 
+    // A route this upstream does not implement reads as empty; the client logs it once and does not ask again.
     public async Task<IReadOnlyList<UpPatient>> ListPatientsAsync(CancellationToken ct) =>
-        await client.QueryAsync<List<UpPatient>>(UpstreamClient.Procedures.PatientsList, null, ct);
+        await client.QueryIfAvailableAsync<List<UpPatient>>(UpstreamClient.Procedures.PatientsList, null, ct) ?? [];
 
     public async Task<IReadOnlyList<UpFile>> ListFilesAsync(int patientId, CancellationToken ct) =>
-        await client.QueryAsync<List<UpFile>?>(UpstreamClient.Procedures.FilesByPatient, new { patientId }, ct) ?? [];
+        await client.QueryIfAvailableAsync<List<UpFile>>(UpstreamClient.Procedures.FilesByPatient, new { patientId }, ct) ?? [];
 
     public Task<byte[]> ReadFileAsync(UpFile file, long maxBytes, CancellationToken ct) =>
         Uri.TryCreate(file.FileUrl, UriKind.Absolute, out var url)

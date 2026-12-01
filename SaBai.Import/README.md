@@ -195,6 +195,11 @@ Enforced in code, not by convention:
    excluded for side effects; unused queries (`getById`s, `visitsRouter.hasRecentVisit`,
    `listWithLatestVisit`, ...) are simply not on the list. `patientsRouter.searchPatientsByPicture`
    is a *mutation* (and calls Rekognition) and is never called.
+
+   Not every deployment has every route (older ones lack `referralPartnersRouter.list`). When
+   upstream answers `404 NOT_FOUND` with `No procedure found on path ...`, the client treats that
+   route as empty, logs it once and does not request it again in the run. Any other error still
+   stops the read.
 3. **GET-only HTTP handler.** Every outside request goes through `ReadOnlyGuardHandler`, which
    throws for any method other than GET (and for a GET with a body), whatever the host. Redirects
    are not followed (a redirect to `/login` is reported as a rejected credential). Retries happen
