@@ -3,7 +3,7 @@
 SaBai is a port of [NUS-Project-SaBai/project-sabai](https://github.com/NUS-Project-SaBai/project-sabai).
 Merges to upstream `dev` are ported here daily.
 
-Last synced upstream commit: `b21cb6c`
+Last synced upstream commit: `612f985`
 
 ## Mapping upstream changes
 
@@ -128,4 +128,30 @@ Last synced upstream commit: `b21cb6c`
   (`DISPENSED`/`CANCELLED`; the API moves the reserved stock, so upstream's router and schema
   change need nothing here). The queue shows no patient photo or village colour dot, because the
   response has no patient id or photo flag.
-- Reviewed through `b21cb6c`. Later upstream merges are for the next run.
+- #377 (mobile patient cards), #382 (referrals overview), #378 (patient documents) and #384 (native
+  RHFDropdown) are ported into `SaBai.Web`. #378 uploads one file per `POST /files` request (the API
+  rejects a whole batch on one bad file) instead of upstream's presigned S3 flow.
+- #411 (index on visits `patient_id`, `date`) is `HasIndex(PatientId, Date)` plus the
+  `VisitsPatientDateIndex` migration. It replaces the plain `PatientId` index, which the composite
+  index covers.
+- Not ported from that range: #392 (chief complaint; `DentalForm` and the API already have it),
+  #396 (consult/order failure handling; `ConsultForm` already keeps the consult and names failed
+  orders) and #413 (future DOB check on registration; the owner chose to keep the existing DOB
+  rules).
+- EF migrations: `dotnet-ef` must match the EF runtime (11.0.0-rc.3); the 10.0.12 Design package
+  cannot load it. Generate with `Microsoft.EntityFrameworkCore.Design` temporarily bumped, then
+  revert the csproj and keep the existing migration style (namespace `SaBai.API.Migrations`).
+- Merges after `612f985` (the synced commit is held there because #405 is undecided; do not
+  redo the ones listed here): #409 (referral booth section, saves through
+  `PATCH /referrals/{id}/booth`), #407 (drug allergy in the order modal), #412 (take a photo for
+  patient documents), #309 (link an existing patient on scan-face: enrols the new face, replaces the
+  photo, deletes the old faces, then starts the visit, in that order rather than one transaction)
+  and the client half of #405 are ported into `SaBai.Web`. #404 (dental clinical examination) was
+  already covered by `DentalForm`.
+- **Open decision, #405 (vitals validation):** `SaBai.Web` validates vitals with zod limited to what
+  the API and DB can store (column maximums, whole numbers for blood pressure and heart rate). An
+  explicit 0 is now sent as 0 (it used to become null). Upstream also rejects negatives and
+  requires steps (0.1 for height and temperature, 0.01 for the rest). The .NET API enforces none of
+  those, so adding them is an API behaviour change and waits for the owner.
+- Reviewed through `612f985`, plus the ports listed above. Later upstream merges are for the next
+  run.
