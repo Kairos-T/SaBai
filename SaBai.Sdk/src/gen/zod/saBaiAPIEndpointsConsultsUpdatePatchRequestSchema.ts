@@ -4,12 +4,15 @@
 */
 
 import * as z from 'zod'
+import { saBaiAPIEndpointsConsultsUpdatePatchDiagnosisInputSchema } from './saBaiAPIEndpointsConsultsUpdatePatchDiagnosisInputSchema'
 
 export const saBaiAPIEndpointsConsultsUpdatePatchRequestSchema = z.object({
   pastMedicalHistory: z.string().nullish(),
   consultation: z.string().nullish(),
   treatmentPlan: z.string().nullish(),
   referredFor: z.string().nullish(),
+  referralSummary: z.string().min(0).max(255).nullish(),
   referralNotes: z.string().nullish(),
   remarks: z.string().nullish(),
+  diagnoses: z.array(saBaiAPIEndpointsConsultsUpdatePatchDiagnosisInputSchema).nullish(),
 })

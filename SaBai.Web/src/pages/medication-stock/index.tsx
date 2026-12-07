@@ -3,6 +3,8 @@ import { Button } from "@/components/interactive/Button/Button";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import CreateModal from "@/components/medication-stock/CreateModal";
 import SplittingModal from "@/components/medication-stock/SplittingModal";
+import SearchInput from "@/components/interactive/inputs/SearchInput";
+import { filterStock } from "@/lib/utils/medication-stock";
 import TableCell from "@/components/TableCell";
 import TableHeader from "@/components/TableHeader";
 import TableRow from "@/components/TableRow";
@@ -16,7 +18,8 @@ import { apiConfig } from "@/lib/api/config";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import Link from "next/link";
 import { paths } from "@/utils/paths";
-import { SetStateAction, useState } from "react";
+import { SetStateAction, useMemo, useState } from "react";
+import clsx from "clsx";
 import {
   MedicationStockWithBrandAndActiveIngredient,
   StockStatus,
@@ -61,6 +64,14 @@ function MedicationStockBasePage() {
     saBaiAPIEndpointsMedicationStockWithBrandGetEndpointQueryOptions(apiConfig),
   );
 
+  // The API returns the whole list, so the search filters it here.
+  const [searchText, setSearchText] = useState("");
+  const search = searchText.trim();
+  const filteredStock = useMemo(
+    () => (stock ? filterStock(stock, search) : []),
+    [stock, search],
+  );
+
   const [splittingStock, setSplittingStock] =
     useState<MedicationStockWithBrandAndActiveIngredient | null>(null);
 
@@ -77,6 +88,14 @@ function MedicationStockBasePage() {
       return (
         <div className="p-12 text-center text-slate-500">
           No stock found. Seed the database or add a new record.
+        </div>
+      );
+    }
+
+    if (filteredStock.length === 0) {
+      return (
+        <div className="p-12 text-center text-slate-500">
+          No stock matches your search.
         </div>
       );
     }
@@ -105,7 +124,7 @@ function MedicationStockBasePage() {
             ]}
           />
           <tbody className="bg-white divide-y divide-slate-200">
-            {stock.map((item) => (
+            {filteredStock.map((item) => (
               <Row
                 key={item.id}
                 setSplittingStock={setSplittingStock}
@@ -121,6 +140,13 @@ function MedicationStockBasePage() {
   return (
     <div className="min-h-screen flex-1 p-8">
       <Header />
+      <SearchInput
+        searchText={searchText}
+        setSearchText={setSearchText}
+        ariaLabel="Search medication stock"
+        placeholder="Search ingredient, brand, location or remarks…"
+        className="mb-4"
+      />
       {renderContent()}
       <div className="mt-8">
         <button
@@ -179,6 +205,11 @@ function Row({
   });
 
   const { isDirty } = form.formState;
+
+  // Expired batches are skipped when orders reserve stock, so flag them.
+  // The time is read once on mount, as render must not read the clock.
+  const [now] = useState(Date.now);
+  const isExpired = new Date(item.expiry).getTime() < now;
 
   const queryClient = useQueryClient();
 
@@ -266,9 +297,18 @@ function Row({
             {item.availableQuantity}
           </span>
         </TableCell>
-        <TableCell>
-          <span className="text-sm font-medium text-slate-900">
+        {/* `relative` keeps the sr-only text inside the cell. */}
+        <TableCell className="relative">
+          <span
+            className={clsx(
+              "text-sm",
+              isExpired
+                ? "font-bold text-red-700"
+                : "font-medium text-slate-900",
+            )}
+          >
             {new Date(item.expiry).toLocaleDateString()}
+            {isExpired && <span className="sr-only"> (expired)</span>}
           </span>
         </TableCell>
         <TableCell>

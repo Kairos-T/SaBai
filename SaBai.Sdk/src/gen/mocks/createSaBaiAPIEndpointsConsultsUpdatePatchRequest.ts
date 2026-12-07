@@ -4,6 +4,7 @@
 */
 
 import type { SaBaiAPIEndpointsConsultsUpdatePatchRequest } from '../types/SaBaiAPIEndpointsConsultsUpdatePatchRequest'
+import { createSaBaiAPIEndpointsConsultsUpdatePatchDiagnosisInput } from './createSaBaiAPIEndpointsConsultsUpdatePatchDiagnosisInput'
 import { fakerEN as faker } from '@faker-js/faker'
 
 export function createSaBaiAPIEndpointsConsultsUpdatePatchRequest<TData extends Partial<SaBaiAPIEndpointsConsultsUpdatePatchRequest> = object>(data?: TData) {
@@ -12,8 +13,10 @@ export function createSaBaiAPIEndpointsConsultsUpdatePatchRequest<TData extends 
     consultation: faker.string.alpha(),
     treatmentPlan: faker.string.alpha(),
     referredFor: faker.string.alpha(),
+    referralSummary: faker.string.alpha({ length: { min: 0, max: 255 } }),
     referralNotes: faker.string.alpha(),
     remarks: faker.string.alpha(),
+    diagnoses: faker.helpers.multiple(() => (createSaBaiAPIEndpointsConsultsUpdatePatchDiagnosisInput())),
   }
   return {
     ...defaultFakeData,

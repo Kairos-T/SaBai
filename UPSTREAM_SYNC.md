@@ -3,7 +3,7 @@
 SaBai is a port of [NUS-Project-SaBai/project-sabai](https://github.com/NUS-Project-SaBai/project-sabai).
 Merges to upstream `dev` are ported here daily.
 
-Last synced upstream commit: `612f985`
+Last synced upstream commit: `3bc8948`
 
 ## Mapping upstream changes
 
@@ -141,17 +141,56 @@ Last synced upstream commit: `612f985`
 - EF migrations: `dotnet-ef` must match the EF runtime (11.0.0-rc.3); the 10.0.12 Design package
   cannot load it. Generate with `Microsoft.EntityFrameworkCore.Design` temporarily bumped, then
   revert the csproj and keep the existing migration style (namespace `SaBai.API.Migrations`).
-- Merges after `612f985` (the synced commit is held there because #405 is undecided; do not
-  redo the ones listed here): #409 (referral booth section, saves through
-  `PATCH /referrals/{id}/booth`), #407 (drug allergy in the order modal), #412 (take a photo for
-  patient documents), #309 (link an existing patient on scan-face: enrols the new face, replaces the
-  photo, deletes the old faces, then starts the visit, in that order rather than one transaction)
-  and the client half of #405 are ported into `SaBai.Web`. #404 (dental clinical examination) was
-  already covered by `DentalForm`.
-- **Open decision, #405 (vitals validation):** `SaBai.Web` validates vitals with zod limited to what
-  the API and DB can store (column maximums, whole numbers for blood pressure and heart rate). An
-  explicit 0 is now sent as 0 (it used to become null). Upstream also rejects negatives and
-  requires steps (0.1 for height and temperature, 0.01 for the rest). The .NET API enforces none of
-  those, so adding them is an API behaviour change and waits for the owner.
-- Reviewed through `612f985`, plus the ports listed above. Later upstream merges are for the next
-  run.
+
+## Merges after `612f985` (Dec 2026)
+
+Every merge up to `3bc8948` has been ported or decided. Do not redo these.
+
+Ported into `SaBai.Web` (and the API/Nuxt where noted):
+
+- #377 mobile patient cards, #382 referrals overview, #378 patient documents (one `POST /files`
+  per file, not presigned S3), #384 native `RHFDropdown`, #411 visits `(PatientId, Date)` index.
+- #385 edit a consult within 24h through `PATCH /consults/{id}`. The owner asked for diagnosis
+  editing, so the request takes an optional full `diagnoses` list (matching ids updated, new ones
+  added, missing ones removed, at least one required). `IsEditLocked` is on the consult Get and
+  ListByVisit responses and the UI uses it instead of its own 24h clock. No author check (the owner
+  said no).
+- #409 referral booth, #423 referral party (the page keeps both "Referral Outcome" and "Referral
+  party results": the owner chose to keep both fields), #483 referral money, #407 drug allergy in
+  the order modal, #412 take photo for documents, #309 link an existing patient on scan-face (an
+  ordered sequence with clean-up, not one transaction), #498 drug stock link, #416 dental mouth
+  photo (`imageFileId` is round-tripped), #440 dental 409 wording, #413 future date of birth on
+  registration (client check only), #405 client half (zod limits matching the API and DB), #509
+  low-growth warning, #502 and `548e9d3` Snellen guide, stock search (client-side), #496 expired
+  batch highlight.
+- #497 referral summary: nullable `ReferralSummary` (255, trimmed, blank to null) on `Referral`
+  and `Consult`, accepted on consult create/update and `POST /referrals`, returned on every read.
+  Both frontends show it. Editing a consult's summary through `PATCH /consults/{id}` also updates the
+  summary on that consult's referrals (owner's choice), so the two copies never differ.
+- #418/#420/#421 referral runs: `ReferralRun` entity (date, time, accepting new referrals, unique
+  date and time), `GET/POST/PUT/DELETE /referral-runs`, `POST /referral-runs/days` (09:00 and
+  13:00), `POST /referrals` takes `referralRunId`, `PATCH /referrals/{id}/run`; referral reads carry
+  `referralRunId`, `runDate`, `runTime`. Past dates are rejected on create and move (an existing run
+  keeps its date); writes need Admin, Member or Pn. Both frontends have the picker and a
+  management page.
+- #430 referral PDF: `GET /referrals/{id}/pdf` (Admin, Member, Pn, Doctor; attachment, not
+  inline). Download buttons in both frontends.
+- #508 dental attachments: `DentalAttachment` link table, `GET/POST /visits/{id}/dental/attachments`
+  and `DELETE .../{fileId}` (the dental consult must be saved first). Both frontends have the card.
+- #404, #425, #435, #439, #392, #396, #440 (index), #499 and `04ac5ef` were already covered by
+  `DentalForm`, `ConsultForm` or the API, or do not apply to the current components.
+- One migration holds the schema changes above (`ReferralRunsDentalAttachmentsSummary`).
+
+Decided not to port (owner): #426 (stock list pagination and ordering), #405 server rules
+(negatives, steps), #429 (referral state cut), #415 (puberty at registration), #446 and #453
+(large UI refactors), #496 table layout, #385 author check.
+
+Not applicable: #437, #401, #478, #443, #449, #450, #451, #442 (dependency bumps, New Relic,
+Supabase CLI, skills, tRPC internals and tests), #355 (`users` router, needs the skipped #342).
+
+EF migrations: `dotnet-ef` must match the EF runtime (11.0.0-rc.3); the 10.0.12 Design package
+cannot load it. Generate with `Microsoft.EntityFrameworkCore.Design` temporarily bumped, then
+revert the csproj and keep the existing migration style (namespace `SaBai.API.Migrations`, class
+name without the timestamp). Do not let the snapshot be reformatted: hand-apply the new entries.
+
+Reviewed through `3bc8948`. Later upstream merges are for the next run.
