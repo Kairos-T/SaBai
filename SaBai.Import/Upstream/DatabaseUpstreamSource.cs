@@ -76,7 +76,15 @@ public sealed class DatabaseUpstreamSource : IUpstreamSource, IDisposable
             FROM patients ORDER BY id
             """;
 
-        public const string Visits = "SELECT id, date::timestamptz, patient_id, village_code_id FROM visits ORDER BY id";
+        public const string Visits =
+            "SELECT id, date::timestamptz, patient_id, village_code_id, registration_remarks FROM visits ORDER BY id";
+
+        /// <summary>
+        /// <see cref="Visits"/> for a database older than upstream's migration 0043, which has no
+        /// <c>registration_remarks</c> column.
+        /// </summary>
+        public const string VisitsWithoutRemarks =
+            "SELECT id, date::timestamptz, patient_id, village_code_id, NULL::text FROM visits ORDER BY id";
 
         public const string Vitals =
             """
@@ -156,8 +164,26 @@ public sealed class DatabaseUpstreamSource : IUpstreamSource, IDisposable
         /// <summary>Rows in tables or columns that hold clinic data but have no SaBai counterpart the import can fill.</summary>
         public const string UnmappedCounts =
             """
-            SELECT (SELECT count(*) FROM orders), (SELECT count(*) FROM order_items), (SELECT count(*) FROM stock_changes),
-                   (SELECT count(*) FROM files WHERE patient_id IS NULL)
+            SELECT (SELECT count(*) FROM stock_changes),
+                   (SELECT count(*) FROM files WHERE patient_id IS NULL),
+                   (SELECT count(*) FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status = 'CANCELLED')
+            """;
+
+        public const string Orders = "SELECT id, consult_id, dosage_instructions, status::text, quantity FROM orders ORDER BY id";
+
+        public const string OrderItems = "SELECT order_id, stock_id FROM order_items ORDER BY order_id, stock_id";
+
+        /// <summary>
+        /// When and by whom stock rows went into reserved or dispensed (the trigger of upstream's migration
+        /// 0021 logs every status change). <c>orders</c> has no timestamp or user, so this is where an order's
+        /// created and dispensed times come from.
+        /// </summary>
+        public const string StockStatusChanges =
+            """
+            SELECT stock_id, previous_value, new_value, user_id, created_at::timestamptz
+            FROM stock_changes
+            WHERE field = 'stock_status' AND new_value IN ('reserved', 'dispensed')
+            ORDER BY id
             """;
 
         public const string ReferralPartners =
@@ -251,11 +277,19 @@ public sealed class DatabaseUpstreamSource : IUpstreamSource, IDisposable
         "dental.referral_notes", "dental.recommended_facility",
     ];
 
+    /// <summary>
+    /// Columns added after migration 0042 that the import can do without. A database that lacks one
+    /// still imports (the value is absent), and the run's notes say so.
+    /// </summary>
+    internal static readonly string[] OptionalColumns = ["visits.registration_remarks"];
+
     public Task<UpstreamSnapshot> FetchSnapshotAsync(Action<string> log, CancellationToken ct) =>
         ReadOnlyAsync(async (conn, tx) =>
         {
             log("Reading upstream database (read-only transaction)...");
             await CheckTablesAsync(conn, tx, ct);
+            var optionalColumns = await QueryAsync(conn, tx, Sql.ExistingColumns, r => r.GetString(0), ct, OptionalColumns);
+            var hasRemarks = optionalColumns.Contains("visits.registration_remarks");
 
             async Task<List<T>> List<T>(string name, string sql, Func<DbDataReader, T> map)
             {
@@ -267,7 +301,8 @@ public sealed class DatabaseUpstreamSource : IUpstreamSource, IDisposable
             var villages = await List("village_codes", Sql.VillageCodes, r => new UpVillageCode(
                 r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), Time(r, 5), Time(r, 6)));
             var patients = await List("patients", Sql.Patients, ReadPatient);
-            var visits = await List("visits", Sql.Visits, r => new UpVisit(r.GetInt32(0), Time(r, 1), r.GetInt32(2), r.GetInt32(3)));
+            var visits = await List("visits", hasRemarks ? Sql.Visits : Sql.VisitsWithoutRemarks, r => new UpVisit(
+                r.GetInt32(0), Time(r, 1), r.GetInt32(2), r.GetInt32(3), Str(r, 4)));
             var vitals = await List("vitals", Sql.Vitals, r => new UpVitals(
                 r.GetInt32(0), Str(r, 1), Str(r, 2), Str(r, 3), Int(r, 4), Int(r, 5), Int(r, 6), Str(r, 7), Bool(r, 8),
                 Str(r, 9), Str(r, 10), Str(r, 11), Str(r, 12), Str(r, 13), r.GetInt32(14)));
@@ -308,12 +343,22 @@ public sealed class DatabaseUpstreamSource : IUpstreamSource, IDisposable
                 Time(r, 5), r.IsDBNull(6) ? null : Time(r, 6), r.GetInt32(7), Str(r, 8)));
             var users = await List("users", Sql.Users, r => new UpUser(
                 r.GetGuid(0), r.GetString(1), Str(r, 2), Str(r, 3), Str(r, 4), Str(r, 5), r.GetBoolean(6)));
+            var orders = await List("orders", Sql.Orders, r => new UpOrder(r.GetInt32(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.GetInt32(4)));
+            var orderItems = await List("order_items", Sql.OrderItems, r => new UpOrderItem(r.GetInt32(0), r.GetInt32(1)));
+            var statusChanges = await List("stock_changes (reserved/dispensed)", Sql.StockStatusChanges, r => new UpStockStatusChange(
+                r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetGuid(3), Time(r, 4)));
             var unmapped = (await QueryAsync(conn, tx, Sql.UnmappedCounts,
-                r => (Orders: r.GetInt64(0), Items: r.GetInt64(1), Changes: r.GetInt64(2), Orphans: r.GetInt64(3)), ct)).Single();
+                r => (Changes: r.GetInt64(0), Orphans: r.GetInt64(1), CancelledItems: r.GetInt64(2)), ct)).Single();
             var notes = new List<string>();
-            AddCount(notes, unmapped.Orders, "orders", "pending and past medication orders (SaBai's Order/OrderAllocation model needs the reservations re-allocated; see README, Pharmacy)");
-            AddCount(notes, unmapped.Items, "order_items", "the stock rows reserved for those orders");
-            AddCount(notes, unmapped.Changes, "stock_changes", "upstream's stock change history (SaBai writes its own creation log rows for imported batches)");
+            AddCount(notes, unmapped.CancelledItems, "order_items", "stock rows of cancelled orders: SaBai keeps no allocations for a cancelled order (its reservation was released, and upstream put those rows back on the shelf)");
+            AddCount(notes, unmapped.Changes, "stock_changes", "upstream's stock change history is not copied: SaBai writes its own creation log rows for imported batches and its history views would double count both (the time and user of each reservation and dispensing are used for the orders; see README, Pharmacy)");
+            if (!hasRemarks)
+            {
+                notes.Add(
+                    "upstream database has no visits.registration_remarks column (it is older than upstream's migration 0043): "
+                        + "visits are imported without registration remarks; migrate it and re-run to fill them in");
+            }
+
             AddCount(notes, unmapped.Orphans, "files with no patient", "files whose patient was deleted upstream (not reachable from the patient loop)");
 
             return new UpstreamSnapshot
@@ -336,6 +381,9 @@ public sealed class DatabaseUpstreamSource : IUpstreamSource, IDisposable
                 Dental = dental,
                 DentalAttachments = dentalAttachments,
                 ReferralRuns = runs,
+                Orders = orders,
+                OrderItems = orderItems,
+                StockStatusChanges = statusChanges,
                 Notes = notes,
             };
         }, ct);

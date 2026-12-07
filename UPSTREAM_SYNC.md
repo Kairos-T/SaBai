@@ -3,7 +3,7 @@
 SaBai is a port of [NUS-Project-SaBai/project-sabai](https://github.com/NUS-Project-SaBai/project-sabai).
 Merges to upstream `dev` are ported here daily.
 
-Last synced upstream commit: `3bc8948`
+Last synced upstream commit: `d1415de` (upstream `main`, which now contains `dev`; sync from `main` from here on)
 
 ## Mapping upstream changes
 
@@ -200,9 +200,52 @@ summary (on the referral and on its consult), `referral_outcome` into **both** `
 `ReferralPartyResults` (upstream has one outcome column, SaBai two fields), every referral state by
 name, dental referral fields, the dental mouth photo (`ImageFileId`) and attachments
 (`DentalAttachment`), soft-deleted files (flagged deleted). A database older than migration 0042 is
-refused. The tRPC source reads the new data through four more allowlisted queries. Columns with no
-SaBai counterpart (users' team/year/role/remarks, orders, order items, stock changes, `updated_at`,
-legacy `dental.image`) are counted in each run's notes; see `SaBai.Import/README.md`, "Unmapped
-upstream data". When a port adds an upstream column or table, add it to the importer in the same change.
+refused. The tRPC source reads the new data through four more allowlisted queries. Orders are imported too, in
+the model of the decisions above (for an active ingredient, stock reserved when the order is placed, cancelling
+releases it, status `DISPENSED`): upstream's `orders` + `order_items` become `Order` + `OrderAllocation` on the
+batches upstream reserved (whole rows, so a row's quantity is its allocation), pending orders reserve them
+(`ReservedQuantity`), approved orders are created through `OrderLifecycle.Dispense` (quantity leaves once, rows
+tagged with the order, so medication history lists them once), cancelled orders hold nothing; created and
+dispensed times and the dispensing user come from upstream's stock change log (the consult's date when there is
+none). Each order that does not fit (no items, rows that do not add up, ...) is reported with its upstream id; a
+post-import check notes any batch or order that does not reconcile; a re-run only moves orders forward and never
+undoes what SaBai did (details in the README, "Pharmacy"). The database source reads every order; the tRPC source
+only `ordersRouter.listPending` (pending orders; it says so on every run). Upstream `stock_changes` are not copied
+(SaBai's history views would double count them; the README says why). Columns with no SaBai counterpart (users'
+team/year/role/remarks, `stock_changes`, `updated_at`, legacy `dental.image`) are counted in each run's notes; see
+`SaBai.Import/README.md`, "Unmapped upstream data". When a port adds an upstream column or table, add it to the
+importer in the same change.
 
-Reviewed through `3bc8948`. Later upstream merges are for the next run.
+Upstream #522 (registration remarks on visit check-in) was ported **ahead of its upstream merge**
+(PR head `b5f3d12`, migration 0043): when it merges, do not redo it. Visits have a nullable
+`RegistrationRemarks` (`Domain/Visit.cs`; trimmed, blank stored as null, at most 2000 characters in
+the API, which upstream does not cap; the column is unbounded `text`). It is accepted on
+`POST /patients` (stored on the visit that registration opens) and `POST /visits` (returning
+patient, and the scan-face "link existing patient" flow, which also uses `POST /visits`), and
+returned as `registrationRemarks` by `GET /visits`, `GET /visits/{id}`, `POST /visits`,
+`PATCH /visits/{id}`, `GET /patients/{id}/visits`, `GET /patient-consult` and `GET /patient-records`
+(and by the `POST /patients` response). A resent create with the same client id returns the stored
+record and never alters its remarks. No update endpoint takes it: `PATCH /visits/{id}` leaves it
+alone (upstream's `visitsRouter.update` does accept it, but nothing in upstream's UI uses it; the
+owner chose not to add one). Migration `VisitRegistrationRemarks`. The importer reads
+`visits.registration_remarks` (database source; optional, a 0042 database still imports with a
+note) and the field from `visitsRouter.list` (tRPC), and never overwrites remarks already in SaBai.
+
+Reviewed through `3bc8948`.
+
+## Upstream `main` after `dev` (Dec 7, 2026)
+
+Upstream now merges `dev` into `main` and also commits to `main` directly, so the sync follows `main`
+(`d1415de`). Ported: #521 (Snellen guide records 6/n-i; the Nuxt chart now has upstream's 10 lines and
+fixed E directions), #518 (mouth photo: take a photo or upload an image, in both frontends; Nuxt had no
+mouth photo at all), #512 (identification number optional on patient forms), #511 (medicine strength
+shown beside the name on the stock page), #510 (medicines in the order picker are alphabetical),
+the taller consult notes field, and #522 (registration remarks, merged upstream identical to the PR
+head that was ported earlier). #517 (dental referral placeholders) was already present.
+
+Fixed while doing this: neither `SaBai.Web` (before) nor the Nuxt dental form sent `imageFileId` on save,
+and `PUT /visits/{id}/dental` replaces the record, so saving a dental record cleared a mouth photo
+set elsewhere. Both now round-trip it. A Nuxt dental save that was queued *before* this change still
+lacks the id and will clear the photo when it replays.
+
+Reviewed through `d1415de`. Later upstream merges are for the next run.
