@@ -206,14 +206,20 @@ export function mutateOffline<TVars, TResult>(
  * while online, downloads the offline working set if it has not been
  * downloaded recently.
  */
-export function startOfflineSync(user: OutboxUser, roles: readonly string[] = []): void {
+export function startOfflineSync(
+  user: OutboxUser,
+  roles: readonly string[] = [],
+  { prefetch = true }: { prefetch?: boolean } = {},
+): void {
   if (!runtime) return
   setOfflineUser(user)
   currentRoles = roles
   const { outbox, connectivity, queryClient } = runtime
   if (connectivity.getState().offline) return
   if (outbox.sendableCount() > 0 && !outbox.isReplaying()) void replayOutbox()
-  void maybeRunOfflinePrefetch(queryClient, { roles: currentRoles })
+  // The old design (/classic) does not work offline: it still sends writes
+  // queued in the new design, but downloads nothing.
+  if (prefetch) void maybeRunOfflinePrefetch(queryClient, { roles: currentRoles })
 }
 
 /**

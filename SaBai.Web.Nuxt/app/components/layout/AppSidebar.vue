@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PhCaretRight, PhNewspaper, PhSignOut, PhUserCircle } from '@phosphor-icons/vue'
+import { PhCaretRight, PhClockCounterClockwise, PhNewspaper, PhSignOut, PhUserCircle } from '@phosphor-icons/vue'
 import {
   Sidebar,
   SidebarContent,
@@ -53,6 +53,7 @@ watch(() => route.fullPath, () => {
 })
 
 const signOut = useSignOut()
+const { switchToClassic } = useDesignPreference()
 
 const versionConfig = useRuntimeConfig().public
 </script>
@@ -150,6 +151,12 @@ const versionConfig = useRuntimeConfig().public
                 <span v-if="user" class="truncate text-xs text-muted-foreground">{{ user.userName }}</span>
               </span>
             </NuxtLink>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton tooltip="Switch back to old design" @click="switchToClassic()">
+            <PhClockCounterClockwise aria-hidden="true" />
+            <span>Switch back to old design</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
         <SidebarMenuItem>

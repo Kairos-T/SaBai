@@ -72,13 +72,16 @@ export function currentUserQueryOptions() {
  * Resolves the session for route guards: the cached user, or a fresh `whoami`.
  * Returns null when signed out.
  */
-export async function loadCurrentUser(queryClient: QueryClient): Promise<StaffUser | null> {
+export async function loadCurrentUser(
+  queryClient: QueryClient,
+  { offlinePrefetch = true }: { offlinePrefetch?: boolean } = {},
+): Promise<StaffUser | null> {
   try {
     const user = await queryClient.ensureQueryData(currentUserQueryOptions());
     // Signed in: tell the offline layer who it is (only their queued writes are
     // sent; another user's cached data is dropped), send queued writes and
     // download the offline working set when due.
-    if (user && import.meta.client) startOfflineSync({ id: user.id, name: user.nickname || user.userName }, user.roles);
+    if (user && import.meta.client) startOfflineSync({ id: user.id, name: user.nickname || user.userName }, user.roles, { prefetch: offlinePrefetch });
     return user;
   } catch (error) {
     if (isUnauthorizedError(error)) return null;
@@ -99,6 +102,21 @@ export function useCurrentUser() {
     user: computed(() => query.data.value ?? null),
     isAdmin: computed(() => isAdmin(query.data.value)),
   };
+}
+
+/**
+ * For the old design's sign-out (app/classic/lib/api/session.ts), once the API
+ * has ended the session: the route guard stops treating the user as signed in,
+ * and the patient data the new design keeps on this device is removed. Writes
+ * that have not been sent yet stay queued for when their author signs in again
+ * (the old design has no screen to ask about them).
+ */
+export async function forgetSignedInUser(queryClient: QueryClient): Promise<void> {
+  writeCachedUser(null);
+  if (ownOutboxItems().length === 0) await clearOfflineData().catch(console.error);
+  clearAllFormDrafts();
+  clearRecentPatients();
+  queryClient.clear();
 }
 
 /**
