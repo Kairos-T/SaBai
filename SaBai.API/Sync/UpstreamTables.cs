@@ -58,7 +58,8 @@ public sealed class SyncTable
 /// <remarks>
 /// Not written back: staff accounts (upstream's <c>users</c> are tied to Supabase Auth; a row is
 /// only created there when a synced row needs one), stock change history (upstream's own trigger
-/// logs those), and everything SaBai added (audit log, tags, consents, push subscriptions, faces).
+/// logs those, for the user <see cref="UpstreamSession.ActAsAsync"/> sets), and everything SaBai added
+/// (audit log, tags, consents, push subscriptions, faces). The field-by-field audit is in README.md.
 /// </remarks>
 public static class UpstreamTables
 {
@@ -149,6 +150,19 @@ public static class UpstreamTables
                     .Set("date", Tz(x.Date))
                     .Set("patient_id", await s.IdAsync("patients", x.PatientId))
                     .Set("village_code_id", await s.IdAsync("village_codes", x.VillageCodeId))
+                    .Set("registration_remarks", x.RegistrationRemarks),
+            // SaBai removes a visit's vitals, eyesight and dental record with it (cascade). Upstream cascades
+            // vitals and eyesight but not the dental row, which would block the visit's delete.
+            beforeDelete: async (s, id) =>
+            {
+                var visit = int.Parse(id);
+                await s.ExecuteAsync(
+                    "DELETE FROM public.dental_diagnosis WHERE dental_id IN (SELECT id FROM public.dental WHERE visit_id = @v)",
+                    ("v", visit)
+                );
+                await s.ExecuteAsync("DELETE FROM public.dental_attachments WHERE visit_id = @v", ("v", visit));
+                await s.ExecuteAsync("DELETE FROM public.dental WHERE visit_id = @v", ("v", visit));
+            }
         );
 
         yield return Entity<Vitals>(
@@ -219,6 +233,8 @@ public static class UpstreamTables
                     .Set("comments", x.Comments)
                     .Set("left_prescribed_glasses_degree", x.LeftPrescribedGlassesDegree)
                     .Set("right_prescribed_glasses_degree", x.RightPrescribedGlassesDegree)
+                    .Set("left_eye_degree_after_glasses", x.LeftEyeDegreeAfterGlasses)
+                    .Set("right_eye_degree_after_glasses", x.RightEyeDegreeAfterGlasses)
         );
 
         yield return Entity<Consult>(
@@ -270,6 +286,8 @@ public static class UpstreamTables
                 )
         );
 
+        // Medical referrals only. A dental referral has no row of its own upstream: it is written onto the
+        // referral columns of its dental row (see MapDentalAsync), so a Dental-kind row never reaches this table.
         yield return Entity<Referral>(
             "referrals",
             async (x, s) =>
@@ -280,7 +298,7 @@ public static class UpstreamTables
                     .Set("referral_state", ReferralStateLabel(x.ReferralState), "public.referral_state")
                     // SaBai keeps the booth's outcome and the party's results apart; upstream has one column.
                     .Set("referral_outcome", x.ReferralPartyResults ?? x.ReferralOutcome)
-                    .Set("consult_id", await s.IdAsync("consults", x.ConsultId))
+                    .Set("consult_id", await s.IdAsync("consults", x.ConsultId!.Value))
                     .Set("created_at", Ts(x.CreatedAt))
                     .Set("updated_at", Ts(x.UpdatedAt))
                     .Set("referred_to_id", await s.UuidAsync("referral_partners", x.ReferredToId))
@@ -297,7 +315,8 @@ public static class UpstreamTables
                     .Set("doctors_updated", x.DoctorsUpdated)
                     .Set("amount_paid_usd", x.AmountPaidUsd)
                     .Set("amount_paid_riels", x.AmountPaidRiels)
-                    .Set("member_who_paid_id", await s.UuidAsync(Users, x.MemberWhoPaidId))
+                    .Set("member_who_paid_id", await s.UuidAsync(Users, x.MemberWhoPaidId)),
+            include: q => q.Where(x => x.Kind == ReferralKind.Medical)
         );
 
         yield return Entity<StoredFile>(
@@ -316,7 +335,7 @@ public static class UpstreamTables
         yield return Entity<DentalConsult>(
             "dental",
             async (x, s) => await MapDentalAsync(x, s),
-            include: q => q.Include(x => x.Attachments),
+            include: q => q.Include(x => x.Attachments).Include(x => x.Referrals),
             after: async (x, s, id) =>
             {
                 var dentalId = int.Parse(id);
@@ -343,7 +362,14 @@ public static class UpstreamTables
             },
             beforeDelete: async (s, id) =>
             {
-                await s.ExecuteAsync("DELETE FROM public.dental_diagnosis WHERE dental_id = @d", ("d", int.Parse(id)));
+                var dentalId = int.Parse(id);
+                // The attachments belong to the visit upstream (their key is visit + file), but to the dental
+                // record here, where they go with it.
+                await s.ExecuteAsync(
+                    "DELETE FROM public.dental_attachments WHERE visit_id = (SELECT visit_id FROM public.dental WHERE id = @d)",
+                    ("d", dentalId)
+                );
+                await s.ExecuteAsync("DELETE FROM public.dental_diagnosis WHERE dental_id = @d", ("d", dentalId));
             }
         );
 
@@ -368,18 +394,24 @@ public static class UpstreamTables
                     .Set("remarks", x.Remarks)
         );
 
-        // Quantity is what is on the shelf. Reservations (SaBai's ReservedQuantity) have no upstream
-        // column: upstream reserves a whole batch row by status, so they are not sent.
+        // SaBai reserves a quantity on a batch for pending orders (ReservedQuantity); upstream reserves whole
+        // stock rows by status. The batch row therefore carries what is left after the reservations, and each
+        // reservation is a row of its own (reserved or dispensed), written after it (see UpstreamSession,
+        // "Order reservations"). The staff member who made the change is the user upstream's stock trigger logs.
         yield return Entity<MedicationStock>(
             "medication_stock",
             async (x, s) =>
-                new UpRow()
+            {
+                await s.ActAsAsync(x.UpdatedByUserId);
+                return new UpRow()
                     .Set("medication_brand_id", await s.IdAsync("medication_brands", x.MedicationBrandId))
-                    .Set("quantity", x.Quantity)
+                    .Set("quantity", x.Quantity - x.ReservedQuantity)
                     .Set("expiry", Ts(x.Expiry))
                     .Set("location", Trunc(x.Location))
                     .Set("stock_status", Label(x.StockStatus), "public.medication_status")
-                    .Set("remarks", x.Remarks)
+                    .Set("remarks", x.Remarks);
+            },
+            after: (x, s, _) => s.WriteReservationsAsync(x.Id)
         );
 
         yield return Entity<Order>(
@@ -388,47 +420,108 @@ public static class UpstreamTables
                 new UpRow()
                     .Set("consult_id", await s.IdAsync("consults", x.ConsultId))
                     .Set("dosage_instructions", x.DosageInstructions)
-                    .Set("status", Label(x.Status), "public.order_status")
+                    .Set("status", OrderStatusLabel(x.Status), "public.order_status")
                     .Set("quantity", x.Quantity),
             include: q => q.Include(x => x.Allocations),
+            // Upstream's order_items list the stock rows reserved for the order. Each batch is written first
+            // (which also writes this order's reservation row on it), then the items point at those rows.
+            // A cancelled order holds nothing.
             after: async (x, s, id) =>
             {
-                var orderId = int.Parse(id);
-                await s.ExecuteAsync("DELETE FROM public.order_items WHERE order_id = @o", ("o", orderId));
-                foreach (var stockId in x.Allocations.Select(a => a.StockId).Distinct())
+                var batches = x.Status == OrderStatus.Cancelled ? [] : x.Allocations.Select(a => a.StockId).Distinct().ToList();
+                var stockTable = ByTable["medication_stock"];
+                foreach (var stockId in batches)
                 {
-                    await s.ExecuteAsync(
-                        "INSERT INTO public.order_items (order_id, stock_id) VALUES (@o, @s)",
-                        ("o", orderId),
-                        ("s", await s.IdAsync("medication_stock", stockId))
-                    );
+                    await s.UpsertAsync(stockTable, stockId);
                 }
+
+                var items = new List<int>();
+                foreach (var stockId in batches)
+                {
+                    items.Add(await s.ReservationKeyAsync(x.Id, stockId));
+                }
+
+                await s.SetOrderItemsAsync(int.Parse(id), items, x.DispensedById ?? x.UpdatedByUserId);
             },
-            beforeDelete: async (s, id) =>
-            {
-                await s.ExecuteAsync("DELETE FROM public.order_items WHERE order_id = @o", ("o", int.Parse(id)));
-            }
+            // Deleting a pending or cancelled order puts its reservation rows back; nobody is known here, so
+            // upstream's stock trigger is bypassed for that.
+            beforeDelete: (s, id) => s.SetOrderItemsAsync(int.Parse(id), [], null)
         );
 
         yield return Entity<Broadcast>(
             "broadcasts",
-            (x, s) =>
-                Task.FromResult(
-                    new UpRow()
-                        .Set("title", Trunc(x.Title))
-                        .Set("body", x.Body)
-                        .Set("severity", Label(x.Severity), "public.broadcast_severity")
-                        // Upstream links the sender to a users row; SaBai only keeps the name.
-                        .Set("created_by", null)
-                        .Set("created_at", Ts(x.CreatedAt))
-                        .Set("published_at", x.PublishedAt is { } p ? Ts(p) : null)
-                        .Set("attempts", x.Attempts)
-                )
+            async (x, s) =>
+                new UpRow()
+                    .Set("title", Trunc(x.Title))
+                    .Set("body", x.Body)
+                    .Set("severity", Label(x.Severity), "public.broadcast_severity")
+                    // SaBai records the sender's email (or username); upstream links a users row. A sender
+                    // that is not a staff account here (an imported name) leaves it null, as upstream allows.
+                    .Set("created_by", await s.UuidAsync(Users, await s.StaffIdAsync(x.CreatedBy)))
+                    .Set("created_at", Ts(x.CreatedAt))
+                    .Set("published_at", x.PublishedAt is { } p ? Ts(p) : null)
+                    .Set("attempts", x.Attempts)
         );
     }
 
-    private static async Task<UpRow> MapDentalAsync(DentalConsult x, UpstreamSession s) =>
-        new UpRow()
+    /// <summary>The referral columns of an upstream <c>dental</c> row.</summary>
+    internal readonly record struct DentalReferralColumns(
+        string? ReferredFor,
+        ReferralPriority? Priority,
+        string? Notes,
+        string? RecommendedFacility
+    );
+
+    /// <summary>
+    /// Upstream keeps one referral per dental row as four columns, SaBai any number of ordinary
+    /// referrals. The oldest one fills the columns (an empty set clears them). Its text becomes
+    /// upstream's <c>dental_referral_reason</c> when it is one of the enum's labels, else <c>other</c>
+    /// with the text put in front of the notes, so nothing is lost. Any further referral is appended to the
+    /// notes as <c>Also referred for: ...</c>. Notes are cut to upstream's <c>varchar(255)</c>.
+    /// </summary>
+    internal static DentalReferralColumns DentalReferral(IEnumerable<Referral> referrals)
+    {
+        var ordered = referrals
+            .Where(x => x.Kind == ReferralKind.Dental)
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .ToList();
+        if (ordered.Count == 0)
+        {
+            return new DentalReferralColumns(null, null, null, null);
+        }
+
+        var first = ordered[0];
+        var text = first.ReferredFor.Trim();
+        string? reason;
+        var notes = string.IsNullOrWhiteSpace(first.ReferralNotes) ? null : first.ReferralNotes.Trim();
+        if (DentalReferralReason.ToUpstream(text) is { } label)
+        {
+            reason = label;
+        }
+        else if (string.Equals(text, DentalReferralReason.NoReason, StringComparison.OrdinalIgnoreCase))
+        {
+            reason = null;
+        }
+        else
+        {
+            reason = "other";
+            notes = notes is null ? text : $"{text}: {notes}";
+        }
+
+        foreach (var more in ordered.Skip(1))
+        {
+            var line = $"Also referred for: {more.ReferredFor.Trim()}";
+            notes = notes is null ? line : $"{notes}\n{line}";
+        }
+
+        return new DentalReferralColumns(reason, first.Priority, Trunc(notes), first.RecommendedFacility);
+    }
+
+    private static async Task<UpRow> MapDentalAsync(DentalConsult x, UpstreamSession s)
+    {
+        var referral = DentalReferral(x.Referrals);
+        return new UpRow()
             .Set("visit_id", await s.IdAsync("visits", x.VisitId))
             .Set("previous_dental_visit", YesNo(x.PreviousDentalVisit), "public.dental_yes_no_unknown")
             .Set("extraction", x.Extraction)
@@ -509,21 +602,21 @@ public static class UpstreamTables
             .Set("scaling_operator", Trunc(x.ScalingOperator))
             .Set("scaling_tooth_number", Trunc(x.ScalingToothNumbers))
             .Set("remarks", Trunc(x.Remarks))
-            .Set(
-                "referred_for",
-                x.ReferredFor switch
-                {
-                    null => null,
-                    DentalReferralType.NotReferred => "not referred",
-                    var v => v.ToString().ToLowerInvariant(),
-                },
-                "public.dental_referral_reason"
-            )
-            .Set("referral_priority", Lower(x.ReferralPriority), "public.dental_referral_priority")
-            .Set("referral_notes", Trunc(x.ReferralNotes))
-            .Set("recommended_facility", Trunc(x.RecommendedFacility))
+            .Set("referred_for", referral.ReferredFor, "public.dental_referral_reason")
+            .Set("referral_priority", Lower(referral.Priority), "public.dental_referral_priority")
+            .Set("referral_notes", referral.Notes)
+            .Set("recommended_facility", Trunc(referral.RecommendedFacility))
             .Set("mouth_photo_file_id", await s.IdAsync("files", x.ImageFileId))
             .Set("created_at", x.RecordedAt is { } r ? Tz(r) : null);
+    }
+
+    /// <summary>Upstream's order statuses are <c>PENDING</c>, <c>APPROVED</c> and <c>CANCELLED</c>; a dispensed order is the approved one.</summary>
+    public static string OrderStatusLabel(OrderStatus status) =>
+        status switch
+        {
+            OrderStatus.Dispensed => "APPROVED",
+            _ => Label(status),
+        };
 
     /// <summary>The enum's JSON name when it has one (<c>male</c>, <c>PENDING</c>, <c>Ear Nose Throat</c>), else its name.</summary>
     public static string Label<T>(T value)

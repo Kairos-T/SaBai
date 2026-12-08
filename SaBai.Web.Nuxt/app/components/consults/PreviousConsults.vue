@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { PhPencilSimple, PhPlus, PhX } from '@phosphor-icons/vue'
 import { Button } from '@/components/ui/button'
-import type { SaBaiAPIEndpointsPatientsGetResponse, SaBaiAPIEndpointsPatientsVisitsGetItem } from '@sabai/sdk/types'
+import type { SaBaiAPIEndpointsPatientsVisitsGetItem } from '@sabai/sdk/types'
+import type { PatientDetail } from '~/composables/usePatientData'
 import type { CreateOrderContext, MedicationOrder } from '~/offline/mutations/medication'
 import { ORDER_ROLES } from '~/offline/mutations/medication'
 
@@ -14,7 +15,7 @@ import { ORDER_ROLES } from '~/offline/mutations/medication'
 const props = defineProps<{
   visitId: string
   highlightConsultId?: string | null
-  patient?: SaBaiAPIEndpointsPatientsGetResponse
+  patient?: PatientDetail
   visit?: SaBaiAPIEndpointsPatientsVisitsGetItem
 }>()
 const { data, isLoading } = useVisitConsults(() => props.visitId)
@@ -147,17 +148,12 @@ const trailing = [
           </li>
         </ul>
       </div>
-      <div v-if="consult.referredFor" class="border border-band-border bg-accent/30 p-2 text-foreground">
-        <p class="text-xs font-semibold text-chrome">
-          Referred for: {{ consult.referredFor }}
-        </p>
-        <p v-if="consult.referralSummary" class="mt-0.5 text-xs font-semibold break-words">
-          {{ consult.referralSummary }}
-        </p>
-        <p v-if="consult.referralNotes" class="mt-0.5 text-xs text-muted-foreground whitespace-pre-wrap break-words">
-          {{ consult.referralNotes }}
-        </p>
-      </div>
+      <ConsultReferrals
+        :consult-id="consult.id"
+        :referred-for="consult.referredFor"
+        :referral-summary="consult.referralSummary"
+        :referral-notes="consult.referralNotes"
+      />
       <div v-if="canOrder" class="flex flex-col gap-1 border-t border-border pt-2">
         <div class="flex items-center justify-between gap-2">
           <p class="text-xs touch:text-xs font-semibold text-muted-foreground">

@@ -26,6 +26,23 @@ const vitalsVars = (fields: SaveVitalsVars['fields'], id = 'v-1'): SaveVitalsVar
   fields,
 })
 
+describe('dental save from before dental referrals were referrals', () => {
+  it('a queued write that still carries the removed referral fields ignores them', () => {
+    const queryClient = newQueryClient()
+    const queued = {
+      id: 'new',
+      visitId: 'visit-1',
+      recordedAt: 'x',
+      fields: { chiefComplaint: 'pain', diagnoses: [], referredFor: 'Extraction', referralPriority: 'Urgent', referralNotes: 'n', recommendedFacility: 'f' },
+    } as unknown as Parameters<NonNullable<typeof saveDental.optimistic>>[0]
+    saveDental.optimistic!(queued, queryClient)
+    const cached = queryClient.getQueryData<Record<string, unknown>>(queryKeys.dental('visit-1'))!
+    expect(cached.chiefComplaint).toBe('pain')
+    for (const name of ['referredFor', 'referralPriority', 'referralNotes', 'recommendedFacility'])
+      expect(cached).not.toHaveProperty(name)
+  })
+})
+
 describe('visit record mutations', () => {
   it('registers every definition by key', () => {
     for (const def of [createVitals, updateVitals, createChildVitals, updateChildVitals, createPuberty, updatePuberty, createEyesight, updateEyesight, saveDental, createConsult])
@@ -91,6 +108,41 @@ describe('visit record mutations', () => {
     updateEyesight.optimistic!({ id: 'e-1', visitId: 'visit-1', recordedAt: 'x', fields: { rightEyeDegree: '6/6' } }, queryClient)
 
     expect(queryClient.getQueryData(queryKeys.eyesight('visit-1'))).toMatchObject({ id: 'e-1', leftEyeDegree: '6/9', rightEyeDegree: '6/6', comments: 'old' })
+  })
+
+  it('an eyesight save carries the after-glasses readings into the cached copy', () => {
+    const queryClient = newQueryClient()
+
+    createEyesight.optimistic!({ id: 'e-1', visitId: 'visit-1', recordedAt: 'x', fields: { rightEyeDegreeAfterGlasses: '6/6', leftEyeDegreeAfterGlasses: '6/9-1' } }, queryClient)
+
+    expect(queryClient.getQueryData(queryKeys.eyesight('visit-1'))).toMatchObject({
+      id: 'e-1',
+      rightEyeDegreeAfterGlasses: '6/6',
+      leftEyeDegreeAfterGlasses: '6/9-1',
+      leftEyeDegree: null,
+    })
+  })
+
+  it('an eyesight edit without after-glasses fields keeps them; an empty string clears them', () => {
+    const queryClient = newQueryClient()
+    queryClient.setQueryData(queryKeys.eyesight('visit-1'), { id: 'e-1', visitId: 'visit-1', rightEyeDegreeAfterGlasses: '6/6', leftEyeDegreeAfterGlasses: '6/9' })
+
+    updateEyesight.optimistic!({ id: 'e-1', visitId: 'visit-1', recordedAt: 'x', fields: { rightEyeDegree: '6/12' } }, queryClient)
+    expect(queryClient.getQueryData(queryKeys.eyesight('visit-1'))).toMatchObject({ rightEyeDegreeAfterGlasses: '6/6', leftEyeDegreeAfterGlasses: '6/9' })
+
+    updateEyesight.optimistic!({ id: 'e-1', visitId: 'visit-1', recordedAt: 'x', fields: { rightEyeDegreeAfterGlasses: '' } }, queryClient)
+    expect(queryClient.getQueryData(queryKeys.eyesight('visit-1'))).toMatchObject({ rightEyeDegreeAfterGlasses: null, leftEyeDegreeAfterGlasses: '6/9' })
+  })
+
+  it('a cached or queued eyesight written before the after-glasses fields existed still applies, with them null', () => {
+    const queryClient = newQueryClient()
+    // Persisted cache entry from an older build: no after-glasses keys at all.
+    queryClient.setQueryData(queryKeys.eyesight('visit-1'), { id: 'e-1', visitId: 'visit-1', leftEyeDegree: '6/9', comments: 'old' })
+
+    updateEyesight.optimistic!({ id: 'e-1', visitId: 'visit-1', recordedAt: 'x', fields: { comments: 'new' } }, queryClient)
+
+    const record = queryClient.getQueryData(queryKeys.eyesight('visit-1'))
+    expect(record).toMatchObject({ leftEyeDegree: '6/9', comments: 'new', leftEyeDegreeAfterGlasses: null, rightEyeDegreeAfterGlasses: null })
   })
 
   it('a dental save replaces the record and keeps an existing id', () => {

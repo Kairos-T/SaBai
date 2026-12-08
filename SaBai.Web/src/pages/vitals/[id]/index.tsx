@@ -41,10 +41,12 @@ import {
   type VitalsFormOutput,
 } from "@/lib/validation/vitals";
 import {
-  classifyBloodPressure,
-  describeBloodPressureThreshold,
+  collectVitalClinicalFlags,
   hasLowHeightAndWeight,
+  isBloodPressureFlag,
+  type ClinicalFlag,
 } from "@/lib/utils/vitals";
+import { formatPatientNameWithId } from "@/lib/utils/patient";
 
 export default function PatientVitalsPage() {
   const router = useRouter();
@@ -119,13 +121,16 @@ export default function PatientVitalsPage() {
           items={[
             { label: "Home", href: "/" },
             { label: "Vitals", href: "/vitals" },
-            { label: `Vitals for — ${patient.name}` },
+            {
+              label: `Vitals for — ${formatPatientNameWithId(patient.displayId, patient.name)}`,
+            },
           ]}
         />
 
         <div className="flex items-start justify-between gap-4 mb-8">
           <h1 className="text-3xl font-bold text-slate-900">
-            Patient Vitals — {patient.name}
+            Patient Vitals —{" "}
+            {formatPatientNameWithId(patient.displayId, patient.name)}
           </h1>
           <EditPatientDetailsButton patient={patient} />
         </div>
@@ -184,6 +189,23 @@ export default function PatientVitalsPage() {
   );
 }
 
+function FlagBadge({ flag }: { flag: ClinicalFlag }) {
+  return (
+    <span
+      className={clsx(
+        "inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset",
+        flag.severity === "warning"
+          ? "bg-warning-subtle text-warning"
+          : "bg-danger-subtle text-danger",
+      )}
+      title={flag.detail}
+    >
+      <HiExclamationTriangle aria-hidden="true" className="mr-1 h-4 w-4" />
+      {flag.label}
+    </span>
+  );
+}
+
 function VitalsForm({
   visitId,
   visitDate,
@@ -218,13 +240,24 @@ function VitalsForm({
 
   const systolicValue = useWatch({ control, name: "systolic" });
   const diastolicValue = useWatch({ control, name: "diastolic" });
-  const bloodPressureStatus =
-    systolicValue != null &&
-    systolicValue !== "" &&
-    diastolicValue != null &&
-    diastolicValue !== ""
-      ? classifyBloodPressure(Number(systolicValue), Number(diastolicValue))
-      : null;
+  const temperatureValue = useWatch({ control, name: "temperature" });
+  const toNumber = (value: unknown) =>
+    value == null || value === "" ? null : Number(value);
+
+  const clinicalFlags = collectVitalClinicalFlags({
+    systolic: toNumber(systolicValue),
+    diastolic: toNumber(diastolicValue),
+    temperature: toNumber(temperatureValue),
+    height: chartHeight,
+    weight: chartWeight,
+    dateOfBirth: patient.dateOfBirth,
+    gender: patient.gender,
+    asOf: new Date(visitDate),
+  });
+  const bloodPressureFlags = clinicalFlags.filter(isBloodPressureFlag);
+  const otherClinicalFlags = clinicalFlags.filter(
+    (flag) => !isBloodPressureFlag(flag),
+  );
 
   // Fetch the visit's vitals. The API responds 400 when the visit has no vitals
   // yet; that is an expected "empty form" state, so disable retries and let the
@@ -378,6 +411,13 @@ function VitalsForm({
             review these measurements.
           </div>
         )}
+        {otherClinicalFlags.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {otherClinicalFlags.map((flag) => (
+              <FlagBadge key={flag.id} flag={flag} />
+            ))}
+          </div>
+        )}
       </FormSection>
 
       {/* Growth chart: below Body Measurements on narrow screens, pinned in a
@@ -421,27 +461,12 @@ function VitalsForm({
           <RHFInput name="heartRate" label="Heart Rate (BPM)" type="number" />
         </div>
 
-        {bloodPressureStatus && (
-          <div className="mt-4 flex items-center gap-2">
-            <span
-              className={clsx(
-                "inline-flex items-center rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset",
-                bloodPressureStatus === "Pre-HTN"
-                  ? "bg-warning-subtle text-warning"
-                  : "bg-danger-subtle text-danger",
-              )}
-            >
-              <HiExclamationTriangle
-                aria-hidden="true"
-                className="mr-1 h-4 w-4"
-              />
-              {bloodPressureStatus}
-            </span>
-            <span className="text-xs text-text-muted">
-              {describeBloodPressureThreshold(bloodPressureStatus)}
-            </span>
+        {bloodPressureFlags.map((flag) => (
+          <div key={flag.id} className="mt-4 flex items-center gap-2">
+            <FlagBadge flag={flag} />
+            <span className="text-xs text-text-muted">{flag.detail}</span>
           </div>
-        )}
+        ))}
       </FormSection>
 
       {/* Blood & metabolic */}

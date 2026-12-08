@@ -1,8 +1,8 @@
 /**
  * Guided visual acuity test: a small state machine that walks the tester
  * through both eyes (right first) and produces values the eyesight form
- * accepts — chart lines such as "6/9-2", the low-vision codes CF / HM / LP /
- * NLP, and "NI" for a pinhole that does not help.
+ * accepts — chart lines such as "6/9-3" or "6/9+2", the low-vision codes
+ * CF / HM / LP / NLP, and "NI" for a pinhole that does not help.
  *
  * Pure functions only; `components/vision/SnellenGuide` renders the current step.
  */
@@ -17,7 +17,7 @@ export interface ChartLine {
   directions: readonly ChartDirection[];
 }
 
-/** Lines of the 6 m tumbling-E chart, largest first. */
+/** Clinic tumbling-E chart lines, largest first, retaining the printed Snellen labels. */
 export const CHART_LINES: readonly ChartLine[] = [
   { denominator: 120, directions: ["down"] },
   { denominator: 60, directions: ["left", "right", "down"] },
@@ -68,7 +68,7 @@ export interface GuideState {
 
 export type GuideEvent =
   | { type: "start" }
-  /** A chart reading for the current acuity or pinhole step, e.g. "6/9-1". */
+  /** A chart reading for the current acuity or pinhole step, e.g. "6/9-1" or "6/9+1". */
   | { type: "read"; value: string }
   /** Acuity step: the patient cannot read the largest symbol. */
   | { type: "cannotRead" }
@@ -116,31 +116,35 @@ export function formatReading(denominator: number, modifier = 0): string {
 }
 
 /**
- * How many symbols may be recorded as missed on a line. The guide offers whole
- * lines and minus adjustments only: more than half a line read counts as that
- * line with misses (`6/n-i`), so plus (`+i`) notation is not used.
+ * How many symbols may be recorded as missed on a line (`minus`) or read on the
+ * next line (`plus`). Half or more of a line read is a pass → `6/n-i` (just
+ * passing is −⌊n/2⌋, e.g. 6/9-3); half or fewer on the next line is a fail →
+ * extras on this line as `6/n+i`. The two never overlap.
  */
 export function modifierLimits(denominator: number): {
   minus: number;
+  plus: number;
 } {
   const index = CHART_LINES.findIndex(
     (line) => line.denominator === denominator,
   );
   const line = CHART_LINES[index];
-  if (!line) return { minus: 0 };
+  if (!line) return { minus: 0, plus: 0 };
+  const next = CHART_LINES[index + 1];
   return {
-    minus: Math.min(2, Math.ceil(line.directions.length / 2) - 1),
+    minus: Math.floor(line.directions.length / 2),
+    plus: next ? Math.floor(next.directions.length / 2) : 0,
   };
 }
 
-/** Whether a pinhole check is worth doing for this unaided reading. */
+/** Chart readings worse than 6/12 get a pinhole check; low-vision codes finish the eye. */
 export function needsPinhole(acuity: string): boolean {
   const rank = acuityRank(acuity);
-  // Below hand movement a pinhole cannot help, and the patient cannot use the chart.
+  // The low-vision ladder records CF, HM, LP or NLP directly.
   return (
     rank !== null &&
     rank < acuityRank(PINHOLE_THRESHOLD)! &&
-    rank >= LOW_VISION_RANK.CF!
+    rank > LOW_VISION_RANK.CF!
   );
 }
 

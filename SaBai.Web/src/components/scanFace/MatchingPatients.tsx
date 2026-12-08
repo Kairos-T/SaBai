@@ -23,6 +23,7 @@ import {
   normalizeRegistrationRemarks,
 } from "@/lib/constants/registration";
 import { RegistrationRemarksField } from "./RegistrationRemarksField";
+import { formatPatientNameWithId } from "@/lib/utils/patient";
 
 /**
  * Searches the Qdrant face index for patients matching the captured photo and
@@ -157,12 +158,22 @@ export default function MatchingPatients({
       )}
 
       {search.isError && (
-        <p className="mt-4 text-sm text-red-500">
-          {getApiErrorMessage(
-            search.error,
-            "Face search failed. Try again or register the patient manually.",
-          )}
-        </p>
+        <div className="mt-4 flex flex-col items-start gap-3">
+          <p className="text-sm text-red-500">
+            {getApiErrorMessage(
+              search.error,
+              "Face search failed. Try again or register the patient manually.",
+            )}
+          </p>
+          {/* Link Existing Patient and Register New Patient stay in the header above. */}
+          <Button
+            onClick={() => search.refetch()}
+            colour="emerald"
+            variant="outline"
+            title="Try again"
+            disabled={search.isFetching}
+          />
+        </div>
       )}
 
       {!search.isLoading && !search.isError && matches.length === 0 && (
@@ -192,7 +203,7 @@ export default function MatchingPatients({
                   href={paths.patientDetail(match.id)}
                   className="block truncate text-sm font-medium text-slate-900 hover:text-indigo-700 hover:underline"
                 >
-                  {match.name}
+                  {formatPatientNameWithId(match.displayId, match.name)}
                 </Link>
                 <p className="text-xs text-slate-500">
                   {match.displayId}

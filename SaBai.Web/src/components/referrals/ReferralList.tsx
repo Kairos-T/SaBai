@@ -7,12 +7,15 @@ import { PatientCard, PatientCardList } from "@/components/PatientCard";
 import TableHeader from "@/components/TableHeader";
 import TableRow from "@/components/TableRow";
 import TableCell from "@/components/TableCell";
+import { ReferralKindBadge } from "@/components/referrals/ReferralKindBadge";
 import { ReferralPdfButton } from "@/components/referrals/ReferralPdfButton";
 import { ReferralStateDropdown } from "@/components/referrals/ReferralStateDropdown";
+import { REFERRAL_PRIORITY_LABELS } from "@/lib/constants/referralPriorities";
 import { usePatientDisplayIds } from "@/lib/context/PatientsContext";
 import { formatRun } from "@/lib/utils/referralRun";
 import { formatVisitDate } from "@/lib/utils/visit";
 import { paths } from "@/utils/paths";
+import { formatPatientNameWithId } from "@/lib/utils/patient";
 
 export type ReferralListItem = SaBaiAPIEndpointsReferralsListGetResponse;
 
@@ -33,6 +36,15 @@ function ReferralLinks({ referral }: { referral: ReferralListItem }) {
         <HiOutlineEye className="h-5 w-5 shrink-0" />
         Go to patient&apos;s consults
       </Link>
+      {referral.kind === "Dental" && (
+        <Link
+          href={paths.dentalDetail(referral.patientId)}
+          className="inline-flex items-center justify-center gap-2 whitespace-normal rounded-lg border border-slate-300 px-3 py-2 text-center text-sm text-slate-800 transition hover:bg-slate-50"
+        >
+          <HiOutlineEye className="h-5 w-5 shrink-0" />
+          Go to dental consultation
+        </Link>
+      )}
       <ReferralPdfButton
         referralId={referral.id}
         size="small"
@@ -51,9 +63,23 @@ function ReferralSummary({ referral }: { referral: ReferralListItem }) {
           {referral.referralSummary}
         </p>
       )}
-      <p className="text-slate-600">Referred for: {referral.referredFor}</p>
+      <p className="text-slate-600">
+        <ReferralKindBadge kind={referral.kind} /> Referred for:{" "}
+        {referral.referredFor}
+      </p>
+      {referral.priority && (
+        <p className="text-slate-600">
+          Priority: {REFERRAL_PRIORITY_LABELS[referral.priority]}
+        </p>
+      )}
+      {referral.recommendedFacility && (
+        <p className="wrap-break-word text-slate-600">
+          Recommended facility: {referral.recommendedFacility}
+        </p>
+      )}
       <p className="text-slate-500">
-        Visited on: {formatVisitDate(referral.consultDate)}
+        {referral.kind === "Dental" ? "Dental consult on" : "Visited on"}:{" "}
+        {formatVisitDate(referral.consultDate)}
       </p>
       <p className="text-slate-500">
         Bus run:{" "}
@@ -90,7 +116,10 @@ export function ReferralList({ referrals }: { referrals: ReferralListItem[] }) {
                 }
               />
             }
-            name={referral.patientName}
+            name={formatPatientNameWithId(
+              displayIdOf(referral.patientId),
+              referral.patientName,
+            )}
           >
             <div className="space-y-1 text-sm">
               <ReferralSummary referral={referral} />
@@ -138,7 +167,12 @@ export function ReferralList({ referrals }: { referrals: ReferralListItem[] }) {
                         }
                       />
                     </p>
-                    <p className="text-slate-900">{referral.patientName}</p>
+                    <p className="text-slate-900">
+                      {formatPatientNameWithId(
+                        displayIdOf(referral.patientId),
+                        referral.patientName,
+                      )}
+                    </p>
                     <ReferralSummary referral={referral} />
                   </div>
                 </TableCell>

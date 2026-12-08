@@ -4,7 +4,10 @@
 */
 
 import * as z from 'zod'
+import { saBaiAPIDomainGenderSchema } from './saBaiAPIDomainGenderSchema'
 import { saBaiAPIDomainGuardiansContactedSchema } from './saBaiAPIDomainGuardiansContactedSchema'
+import { saBaiAPIDomainReferralKindSchema } from './saBaiAPIDomainReferralKindSchema'
+import { saBaiAPIDomainReferralPrioritySchema } from './saBaiAPIDomainReferralPrioritySchema'
 import { saBaiAPIDomainReferralServiceClassSchema } from './saBaiAPIDomainReferralServiceClassSchema'
 import { saBaiAPIDomainReferralStateSchema } from './saBaiAPIDomainReferralStateSchema'
 import { systemNullableOfSystemDateOnlySchema } from './systemNullableOfSystemDateOnlySchema'
@@ -16,14 +19,15 @@ export const saBaiAPIEndpointsReferralsGetResponseSchema = z.object({
   referralNotes: z.string().nullable(),
   referralState: saBaiAPIDomainReferralStateSchema,
   referralOutcome: z.string().nullable(),
-  consultId: z.uuid(),
+  consultId: z.uuid().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   consultDate: z.iso.datetime(),
-  doctorId: z.uuid(),
+  doctorId: z.uuid().nullable(),
   patientId: z.uuid(),
   patientName: z.string(),
   patientDateOfBirth: z.iso.datetime(),
+  patientGender: saBaiAPIDomainGenderSchema,
   patientContactNo: z.string().nullable(),
   patientHasPoorCard: z.boolean(),
   patientHasBS2Card: z.boolean(),
@@ -32,7 +36,7 @@ export const saBaiAPIEndpointsReferralsGetResponseSchema = z.object({
   villageCodeId: z.uuid(),
   villageCode: z.string(),
   villageColorHex: z.string(),
-  doctorNickname: z.string(),
+  doctorNickname: z.string().nullable(),
   referredToId: z.uuid().nullable(),
   memberInChargeId: z.uuid().nullable(),
   guardiansContacted: z.union([z.null(), saBaiAPIDomainGuardiansContactedSchema]),
@@ -52,4 +56,9 @@ export const saBaiAPIEndpointsReferralsGetResponseSchema = z.object({
   referralRunId: z.uuid().nullable(),
   runDate: z.union([z.null(), systemNullableOfSystemDateOnlySchema]),
   runTime: z.union([z.null(), systemNullableOfSystemTimeOnlySchema]),
+  kind: saBaiAPIDomainReferralKindSchema,
+  visitId: z.uuid(),
+  dentalConsultId: z.uuid().nullable(),
+  priority: z.union([z.null(), saBaiAPIDomainReferralPrioritySchema]),
+  recommendedFacility: z.string().nullable(),
 })

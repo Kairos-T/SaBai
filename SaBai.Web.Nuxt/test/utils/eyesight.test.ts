@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { visualAcuitySchema, pinholeSchema } from "~/utils/eyesight";
+import { visualAcuitySchema, pinholeSchema, eyesWithReading, schemaError, BLANK_EYESIGHT } from "~/utils/eyesight";
 
 describe("visualAcuitySchema", () => {
   const valid = [
@@ -15,6 +15,7 @@ describe("visualAcuitySchema", () => {
     "6/15", // in database; SOP confirmation pending
     "6/9+2", // passed 6/9, read 2 letters of the next line
     "6/9-2", // missed 2 letters on the 6/9 line
+    "6/9-3", // just passing: half of the 6/9 line missed
     "CF",
     "HM",
     "LP",
@@ -114,5 +115,39 @@ describe("NI is pinhole-only", () => {
 
   it("is accepted by the pinhole schema", () => {
     expect(pinholeSchema.safeParse("NI").success).toBe(true);
+  });
+});
+
+describe("eyesWithReading", () => {
+  it("names the eyes with an NLP or HM reading, unaided or through the pinhole", () => {
+    const e = { rightEyeDegree: "nlp", leftEyeDegree: "6/9", leftEyePinhole: " HM ", rightEyePinhole: "" };
+    expect(eyesWithReading(e, "NLP")).toEqual(["Right eye"]);
+    expect(eyesWithReading(e, "HM")).toEqual(["Left eye"]);
+    expect(eyesWithReading({ rightEyeDegree: "HM", leftEyeDegree: "HM" }, "HM")).toEqual(["Right eye", "Left eye"]);
+  });
+
+  it("also checks the after-glasses readings", () => {
+    const e = { rightEyeDegree: "6/9", leftEyeDegree: "6/9", rightEyeDegreeAfterGlasses: "NLP", leftEyeDegreeAfterGlasses: " hm " };
+    expect(eyesWithReading(e, "NLP")).toEqual(["Right eye"]);
+    expect(eyesWithReading(e, "HM")).toEqual(["Left eye"]);
+    expect(eyesWithReading({ rightEyeDegree: "6/9" }, "HM")).toEqual([]);
+  });
+
+  it("finds nothing without a record or readings", () => {
+    expect(eyesWithReading(null, "NLP")).toEqual([]);
+    expect(eyesWithReading({ rightEyeDegree: null, leftEyeDegree: "CF" }, "HM")).toEqual([]);
+  });
+});
+
+describe("after-glasses fields", () => {
+  it("validates like the eye degrees", () => {
+    expect(schemaError(visualAcuitySchema, "6/9-1")).toBeNull();
+    expect(schemaError(visualAcuitySchema, "NLP")).toBeNull();
+    expect(schemaError(visualAcuitySchema, "NI")).not.toBeNull();
+  });
+
+  it("starts blank in the form", () => {
+    expect(BLANK_EYESIGHT.rightEyeDegreeAfterGlasses).toBe("");
+    expect(BLANK_EYESIGHT.leftEyeDegreeAfterGlasses).toBe("");
   });
 });

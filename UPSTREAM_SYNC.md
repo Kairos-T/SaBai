@@ -3,7 +3,7 @@
 SaBai is a port of [NUS-Project-SaBai/project-sabai](https://github.com/NUS-Project-SaBai/project-sabai).
 Merges to upstream `dev` are ported here daily.
 
-Last synced upstream commit: `d1415de` (upstream `main`, which now contains `dev`; sync from `main` from here on)
+Last synced upstream commit: `7de0f019` (upstream `main`, which now contains `dev`; sync from `main`)
 
 ## Mapping upstream changes
 
@@ -249,3 +249,128 @@ set elsewhere. Both now round-trip it. A Nuxt dental save that was queued *befor
 lacks the id and will clear the photo when it replays.
 
 Reviewed through `d1415de`. Later upstream merges are for the next run.
+
+## After `d1415de` (upstream `main` through `2c79029`)
+
+Ported (do not redo): #519 (age and gender on the patient overview; the referral Get response, and the
+booth/party/money/run updates that return it, now carry `PatientGender`, so the referral overview shows
+a Gender row), #523 and #525 (Snellen guide: ±i grading, tap the E's instead of radios; both
+frontends), #524 (clinical flags: hypotension, fever above 37.5, CDC 3rd-percentile low height and
+weight, registration screening of scoliosis and pallor; both frontends, using the existing .NET reads).
+
+Behaviour changes that follow upstream and are worth a second look: in Nuxt, hypotension is now flagged
+at all ages (it used to be adults only), the fever threshold went from 38 to above 37.5, and the
+boundary 90/60 now counts as low. In `SaBai.Web`, scoliosis is free text here, so
+`formatScoliosisFlag` treats "abnormal" and any text that is not a plain negative as a flag.
+
+**Decision (owner, Dec 2026): doctors can see everything.** #526 is done: dental referrals are referrals now (see the dental
+referrals section), so they are in `GET /referrals` and on the referrals pages of both frontends with a Dental badge. #524's puberty
+screening flag needed `GET /vitals/{id}/puberty`, which was limited to the nurse roles (a doctor got 403 on the consult page). The
+owner's answer was wider than that endpoint: the Doctor role may read all clinical and operational data. Every read endpoint of
+nurse, dental, optometry, pharmacy and patient-navigation data (puberty, vitals, child vitals, eyesight, glasses, vision, dental
+with attachments and dental referrals, medication ingredients, brands, stock and history, pharmacy orders and allocation options,
+referral partners, PN ledger, tags) now allows Doctor (`StaffRoles.NurseRead`, `DentalRead`, `OptometryRead`, `PharmacyRead`,
+`PatientNavigationRead`); writes are unchanged. Administrative reads stay closed to doctors: the audit log, `/auth/roles`,
+`/auth/users`, `/faces/reindex` and the deleted-patients list. `SaBai.Web`'s clinical flags panel now reads puberty too (gender-appropriate
+rows, Yes is not an abnormal flag). No API contract changed, so the SDK needs no regeneration.
+
+Also fixed: `SaBai.Web`'s village-codes page test failed about two runs in three, on `main` too (it
+typed into the "new village code" dialog before it had opened). It now waits for the dialog, the same fix
+upstream made. `SaBai.Web`'s tests are not run by CI.
+
+## After `2c79029` (upstream `main` through `225e3341`)
+
+- #529 (retry options when the face search fails): both frontends now offer "Try again" on the error state
+  of the face-match screen. Link existing patient and Register new patient were already there in both, so
+  upstream's duplicate buttons were not added.
+- #528 (registration fields on the edit patient form), owner said yes: `PATCH /patients/{id}` takes
+  registration remarks, scoliosis, pallor and the gendered puberty answers, written to the patient's
+  earliest visit (409 when the patient has no visit); `GET /patients/{id}` returns them. Both
+  frontends' edit forms show remarks for everyone and the vitals-side fields for patients under 18. The
+  edit forms send only the fields that changed, so a demographics-only edit never needs a visit.
+
+## After `225e3341` (upstream `main` through `7de0f019`)
+
+- #530 (Snellen 6/9-3, tap a chart row to pick it): both frontends. The API already accepted 6/9-3; only its
+  validation message changed.
+- #527 (HM/NLP alerts, guide copy): both frontends. The visit summary shows a red alert for NLP and HM per eye,
+  a CF reading ends the eye without a pinhole step, and a reassessment that blanks a pinhole sends `""` so the
+  API clears it. Upstream's after-glasses checks wait on #532.
+- #533 (age and sex on the consult header): both frontends.
+- #534 (patient name with ID everywhere): both frontends, using the API's `displayId` (village code included)
+  rather than upstream's padded number. The referral PDF's Name field now reads "Name (ID)" too.
+- #535 (version label in the sidebar): both frontends. SaBai.Web reads `APP_VERSION`, `APP_GIT_SHA`,
+  `APP_GIT_REF` (else `GITHUB_SHA`/`GITHUB_REF_NAME`, else git) at build time; the Dockerfiles take them as
+  build args because `.git` is not in the build context. Shows "dev" when none resolve.
+- #538 (previous consults list their prescriptions and referrals): both frontends. `GET /orders` gained an
+  optional `visitId` filter so the consult page fetches only that visit's orders.
+- #536 (allow duplicate identification numbers): not applicable; the API never rejected duplicates.
+- #532 (guided Snellen after glasses fitting), owner said yes: eyesight has `Left/RightEyeDegreeAfterGlasses`
+  (validated like acuity; blank clears on PATCH), imported from upstream's after-glasses columns (migration
+  0044, optional: an older database imports without them, noted) and written back by the legacy sync. Both
+  frontends have the after-glasses fields and a guided test that fills only them and skips the pinhole step;
+  the visit summary shows them and its HM/NLP alert checks them. Nuxt's Snellen setup text now says 3 metres.
+
+## Dental referrals and registration fields (owner decisions, Dec 2026)
+
+**Dental referrals are stored as referrals (Kind = Dental) together with all other referrals, never as columns on the dental consult; upstream stores them as dental columns, so the importer and the sync writer translate between the two.**
+
+This resolves the open decision on #526 (dental referrals on the referrals page): the referral list now includes them.
+
+- Model (`Domain/Consults.cs`, migration `DentalReferralsAsReferrals`): `Referral.Kind` (`Medical` default, `Dental`), a required
+  `VisitId` (every read takes patient, village and visit from `Referral.Visit`, never from the consult), `ConsultId` nullable and a new
+  nullable `DentalConsultId`. Exactly one of the two parents is set and it matches the kind: the create endpoint enforces it and the
+  check constraint `ck_referrals_kind_parent` backs it. Two optional fields work for any kind: `Priority` (`ReferralPriority`:
+  `Urgent`, `Early`, `Routine`, the old `DentalReferralPriority`) and `RecommendedFacility` (255). `ReferredFor` (now free text for
+  both kinds) and `ReferralNotes` stay. The four referral columns of `DentalConsult` (`ReferredFor`, `ReferralPriority`,
+  `ReferralNotes`, `RecommendedFacility`) are gone from the entity, `GET/PUT /visits/{id}/dental` and the validator; the migration
+  drops them without copying (the owner said the data is re-imported from upstream). Existing referrals become Medical and get the visit
+  of their consult.
+- Doctor: a dental consult records no dentist user (its operators are free text), so `DoctorId` and `DoctorNickname` are null on a dental referral,
+  as is `ConsultId`; `ConsultDate` is when the dental consult was recorded (the visit date for old records). Reads still use those names.
+- API: `POST /referrals` takes `consultId` (Medical) or `dentalConsultId` (Dental), exactly one, plus `referredFor`, `referralNotes`,
+  `referralSummary`, `referralRunId`, `priority`, `recommendedFacility`. Every referral read returns `kind`, `visitId`, `consultId?`,
+  `dentalConsultId?`, `priority`, `recommendedFacility`. `GET /visits/{visitId}/dental/referrals` lists a dental consult's referrals and
+  `PATCH /referrals/{id}/details` replaces `referredFor`, `referralNotes`, `priority` and `recommendedFacility` (any kind).
+- Roles: medical referrals keep `ReferralWork` (Admin, Member, Pn, Doctor). Dental staff (`DentalWork`: Admin, Member, Dentist) create and
+  edit dental referrals and read them with `GET /referrals/{id}` and the PDF; a dentist cannot touch a medical referral or the
+  referral list. The referral pages (`ReferralWork`) read dental referrals and use the booth, party, money, run, state and outcome
+  endpoints on them as on any other.
+- The referral PDF of a dental referral has no doctor consultation: it prints the dental consult's date, chief complaint, diagnoses
+  and remarks under "Dental consultation". FHIR: every referral of a visit, medical or dental, is a `ServiceRequest` of that
+  encounter. Deleting a visit that has referrals is refused with 409.
+- Sync (`SaBai.API/Sync`): upstream has no dental referral table, so a Dental-kind referral is written onto the referral columns of its
+  `dental` row (a change to it, even a delete, queues the dental row) and never to `referrals`. The oldest referral of the consult fills
+  the columns; its text becomes upstream's `dental_referral_reason` when it is one of the labels (`restorative`, `extraction`, `perio`,
+  `other`, `not referred`), `Dental referral` means no reason, anything else is `other` with the text put in front of the notes;
+  further referrals are appended to the notes as `Also referred for: ...` (notes are cut to 255). State, outcome, run, booth, party and
+  money of a dental referral have no upstream column and stay in SaBai. Medical referrals are written as before.
+- Importer: `dental.referred_for/referral_priority/referral_notes/recommended_facility` become a Dental-kind referral with the id
+  `DeterministicIds.DentalReferral(dentalId)`, linked to the imported dental consult and its visit, only when there is a reason other
+  than `not referred`, notes or a facility (a priority alone makes none). A re-run updates only reason, notes, priority and
+  facility, never its state or anything staff did with it. Both sources. Upstream `referrals` rows stay Medical with the visit of their consult.
+
+Upstream #528 (registration fields on the edit patient form) is decided and ported in the API: `PATCH /patients/{id}` takes
+`registrationRemarks`, `scoliosis`, `pallor`, `voiceChange(Age)`, `pubarche(Age)`, `menarche(Age)` and `thelarche(Age)` and upserts them on the
+patient's **earliest visit** (remarks on the visit, scoliosis and pallor on the child vitals of its vitals, puberty on its puberty
+assessment; missing vitals, child vitals and puberty rows are created). Omitted fields stay as they are, blank text clears. The patient
+needs a visit (409 otherwise). Like upstream, scoliosis, pallor and puberty are only kept for a patient under 18 by the date of birth the
+patient has after the update (an adult's are ignored), and only the milestones of the patient's gender are accepted (male: voice change, pubarche;
+female: menarche, thelarche); an age needs its milestone to be true, and an answer of the other gender is cleared when puberty is
+written. The existing DOB rules are unchanged. Everything goes through one `SaveChanges`, so the edit is all or nothing and
+`If-Unmodified-Since` covers the visit and its records too. `GET /patients/{id}` and the patch response return the same fields. The
+frontends are not changed yet.
+
+EF migration `DentalReferralsAsReferrals`: generated as described above, the snapshot kept in its old format with the new entries applied by
+hand, and `dotnet ef migrations has-pending-model-changes` reports none.
+
+## Legacy data sync audit (Dec 2026)
+
+Field-level audit of `SaBai.API/Sync` against upstream `main` (`225e3341`, migration 0043); the table and every skipped or lossy
+case are in `SaBai.API/Sync/README.md`. Gaps closed: `visits.registration_remarks` (0043); dispensed orders were written as
+`DISPENSED`, which upstream's `order_status` does not have (now `APPROVED`); order reservations (upstream reserves whole stock rows by
+status, SaBai a quantity: each allocation is now a `reserved`/`dispensed` row, the batch row carries what is left); upstream's
+stock-change trigger refuses a write without `app.current_user_id`, so every stock write failed on a real upstream (the writer sets the
+acting staff member, or bypasses the trigger when there is none); broadcast sender (`created_by`); a visit delete with a dental record.
+Skipped on purpose: patient soft delete (no upstream column), staff renames, fields with no upstream column. When a port adds a SaBai
+field or table that upstream has, add it to the writer and the audit table in the same change.

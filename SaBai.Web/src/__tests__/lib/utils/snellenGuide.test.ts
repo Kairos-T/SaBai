@@ -19,6 +19,7 @@ describe("readings", () => {
     expect(formatReading(9)).toBe("6/9");
     expect(formatReading(9, -2)).toBe("6/9-2");
     expect(formatReading(12, -1)).toBe("6/12-1");
+    expect(formatReading(12, 1)).toBe("6/12+1");
   });
 
   it("orders readings from best to worst", () => {
@@ -27,6 +28,7 @@ describe("readings", () => {
       "6/9+2",
       "6/9",
       "6/9-2",
+      "6/9-3",
       "6/12",
       "6/120",
       "CF",
@@ -41,8 +43,8 @@ describe("readings", () => {
 
   it("only offers readings the form accepts", () => {
     for (const { denominator } of CHART_LINES) {
-      const { minus } = modifierLimits(denominator);
-      for (let m = -minus; m <= 0; m++) {
+      const { minus, plus } = modifierLimits(denominator);
+      for (let m = -minus; m <= plus; m++) {
         expect(
           visualAcuitySchema.safeParse(formatReading(denominator, m)).success,
         ).toBe(true);
@@ -53,15 +55,23 @@ describe("readings", () => {
     }
   });
 
-  it("limits missed letters using the clinic chart line length", () => {
-    expect(modifierLimits(120)).toEqual({ minus: 0 });
-    expect(modifierLimits(60)).toEqual({ minus: 1 });
-    expect(modifierLimits(36)).toEqual({ minus: 1 });
-    expect(modifierLimits(24)).toEqual({ minus: 2 });
-    expect(modifierLimits(15)).toEqual({ minus: 2 });
-    expect(modifierLimits(9)).toEqual({ minus: 2 });
-    expect(modifierLimits(7.5)).toEqual({ minus: 2 });
-    expect(modifierLimits(6)).toEqual({ minus: 2 });
+  it("limits misses and next-line extras from the half-line pass rule", () => {
+    // Pass (>= half) -> 6/n-i (just passing is -floor(n/2)); fail (<= half on next) -> 6/n+i.
+    expect(modifierLimits(120)).toEqual({ minus: 0, plus: 1 });
+    expect(modifierLimits(60)).toEqual({ minus: 1, plus: 2 });
+    expect(modifierLimits(36)).toEqual({ minus: 2, plus: 2 });
+    expect(modifierLimits(24)).toEqual({ minus: 2, plus: 2 });
+    expect(modifierLimits(15)).toEqual({ minus: 2, plus: 2 });
+    expect(modifierLimits(9)).toEqual({ minus: 3, plus: 3 });
+    expect(modifierLimits(7.5)).toEqual({ minus: 3, plus: 3 });
+    expect(modifierLimits(6)).toEqual({ minus: 3, plus: 0 });
+  });
+
+  it("formats just-passing readings such as 6/9-3", () => {
+    expect(formatReading(9, -3)).toBe("6/9-3");
+    expect(formatReading(6, -3)).toBe("6/6-3");
+    expect(formatReading(7.5, -3)).toBe("6/7.5-3");
+    expect(visualAcuitySchema.safeParse("6/9-3").success).toBe(true);
   });
 
   it("asks for a pinhole only when it can help", () => {
@@ -69,7 +79,7 @@ describe("readings", () => {
     expect(needsPinhole("6/12")).toBe(false);
     expect(needsPinhole("6/12-1")).toBe(true);
     expect(needsPinhole("6/60")).toBe(true);
-    expect(needsPinhole("CF")).toBe(true);
+    expect(needsPinhole("CF")).toBe(false);
     expect(needsPinhole("HM")).toBe(false);
     expect(needsPinhole("NLP")).toBe(false);
   });
@@ -126,7 +136,7 @@ describe("guide state machine", () => {
 
     const cf = guideAdvance(blind, { type: "answer", yes: true });
     expect(cf.results.rightEyeDegree).toBe("CF");
-    expect(cf.step).toEqual({ kind: "pinhole", eye: "right" });
+    expect(cf.step).toEqual({ kind: "acuity", eye: "left" });
 
     const hand = guideAdvance(blind, { type: "answer", yes: false });
     expect(hand.step).toEqual({ kind: "hand", eye: "right" });

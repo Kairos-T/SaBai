@@ -11,7 +11,7 @@ public sealed class Endpoint(AppDbContext db) : Endpoint<Request, Response>
     public override void Configure()
     {
         Get("/vision");
-        Roles(StaffRoles.OptometryWork);
+        Roles(StaffRoles.OptometryRead);
         Summary(s => s.Summary = "Get the vision composite for a visit");
     }
 
@@ -54,7 +54,9 @@ public sealed class Endpoint(AppDbContext db) : Endpoint<Request, Response>
                         eyesight.LeftEyeDegree,
                         eyesight.RightEyeDegree,
                         eyesight.LeftEyePinhole,
-                        eyesight.RightEyePinhole
+                        eyesight.RightEyePinhole,
+                        eyesight.LeftEyeDegreeAfterGlasses,
+                        eyesight.RightEyeDegreeAfterGlasses
                     )
             ),
             ct

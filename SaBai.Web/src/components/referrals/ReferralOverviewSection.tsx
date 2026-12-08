@@ -1,6 +1,8 @@
 import { PatientPhoto } from "@/components/PatientPhoto";
 import { DetailRow } from "@/components/referrals/DetailRow";
-import { calculateAge } from "@/lib/utils/patient";
+import { REFERRAL_PRIORITY_LABELS } from "@/lib/constants/referralPriorities";
+import { ReferralKindBadge } from "@/components/referrals/ReferralKindBadge";
+import { calculateAge, formatPatientNameWithId } from "@/lib/utils/patient";
 import type { SaBaiAPIEndpointsReferralsGetResponse } from "@sabai/sdk/types";
 
 /** The fields of a fetched referral this section shows, plus the display code. */
@@ -10,6 +12,7 @@ export type ReferralOverview = Pick<
   | "patientName"
   | "hasPhoto"
   | "patientDateOfBirth"
+  | "patientGender"
   | "patientContactNo"
   | "patientHasPoorCard"
   | "patientHasBS2Card"
@@ -19,6 +22,9 @@ export type ReferralOverview = Pick<
   | "referredFor"
   | "referralSummary"
   | "referralNotes"
+  | "kind"
+  | "priority"
+  | "recommendedFacility"
 > & {
   /** The patient's display code (village code + number); not part of the referral. */
   patientCode: string;
@@ -48,6 +54,8 @@ export function ReferralOverviewSection({
   referral: ReferralOverview;
 }) {
   const cards = CARDS.filter((card) => referral[card.field]);
+  const ageYears = calculateAge(referral.patientDateOfBirth);
+  const genderLabel = referral.patientGender === "male" ? "Male" : "Female";
 
   return (
     <>
@@ -59,7 +67,10 @@ export function ReferralOverviewSection({
         />
         <div>
           <p className="text-lg font-semibold text-slate-900">
-            {referral.patientName}
+            {formatPatientNameWithId(
+              referral.patientCode,
+              referral.patientName,
+            )}
           </p>
           <p className="inline-flex items-center gap-2 text-sm text-slate-600">
             <span
@@ -69,13 +80,17 @@ export function ReferralOverviewSection({
             />
             {referral.patientCode}
           </p>
+          <p className="mt-1 text-sm text-slate-600">
+            {ageYears} yrs • {genderLabel}
+          </p>
         </div>
       </div>
 
       <dl className="divide-y divide-slate-100">
+        <DetailRow label="Gender">{genderLabel}</DetailRow>
+        <DetailRow label="Age">{ageYears} years</DetailRow>
         <DetailRow label="Date of Birth">
-          {new Date(referral.patientDateOfBirth).toLocaleDateString()} (
-          {calculateAge(referral.patientDateOfBirth)} years)
+          {new Date(referral.patientDateOfBirth).toLocaleDateString()}
         </DetailRow>
         <DetailRow label="Phone Number">
           {referral.patientContactNo || <Placeholder text="Not recorded" />}
@@ -96,7 +111,19 @@ export function ReferralOverviewSection({
             <Placeholder text="No cards" />
           )}
         </DetailRow>
-        <DetailRow label="Referral Type">{referral.referredFor}</DetailRow>
+        <DetailRow label="Referral Type">
+          <ReferralKindBadge kind={referral.kind} /> {referral.referredFor}
+        </DetailRow>
+        {referral.priority && (
+          <DetailRow label="Priority">
+            {REFERRAL_PRIORITY_LABELS[referral.priority]}
+          </DetailRow>
+        )}
+        {referral.recommendedFacility && (
+          <DetailRow label="Recommended Facility">
+            <p className="wrap-break-word">{referral.recommendedFacility}</p>
+          </DetailRow>
+        )}
         <DetailRow label="Referral Summary">
           {referral.referralSummary ? (
             <p className="wrap-break-word">{referral.referralSummary}</p>

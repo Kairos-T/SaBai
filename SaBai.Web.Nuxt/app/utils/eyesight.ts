@@ -4,9 +4,9 @@ import { cleanKhmerText, normalizeKhmerDigits } from "./khmer";
 /**
  * Validation primitives for eyesight fields.
  *
- * Per clinic SOP: Snellen fractions 6/6..6/120 (6m tumbling-E chart) with an
- * optional "-N" suffix for letters missed on the line (e.g. "6/9-2"). Legacy
- * "+N" values (letters on the next line) are still accepted. Also the
+ * Per clinic SOP: Snellen fractions 6/6..6/120 (clinic tumbling-E chart) with an
+ * optional "-N" suffix for letters missed on the line (e.g. "6/9-3") or "+N" for
+ * letters read on the next line (e.g. "6/9+2"). Also the
  * low-vision codes CF (counting fingers), HM (hand movement), LP (light
  * perception), NLP (no light perception).
  *
@@ -30,12 +30,12 @@ const optionalField = (regex: RegExp, message: string) =>
 
 export const visualAcuitySchema = optionalField(
   VISUAL_ACUITY_REGEX,
-  "Must be VA notation (e.g. 6/9, 6/9-2, 6/120) or CF, HM, LP, NLP",
+  "Must be VA notation (e.g. 6/9, 6/9-3, 6/120) or CF, HM, LP, NLP",
 );
 
 export const pinholeSchema = optionalField(
   PINHOLE_REGEX,
-  "Must be VA notation (e.g. 6/9, 6/9-2, 6/120), CF, HM, LP, NLP, or NI",
+  "Must be VA notation (e.g. 6/9, 6/9-3, 6/120), CF, HM, LP, NLP, or NI",
 );
 
 /** Returns the first validation message for `value`, or null when valid. */
@@ -45,6 +45,8 @@ export function schemaError(schema: z.ZodType, value: unknown): string | null {
 }
 
 export type EyesightFormValues = {
+  rightEyeDegreeAfterGlasses: string;
+  leftEyeDegreeAfterGlasses: string;
   leftEyeDegree: string;
   rightEyeDegree: string;
   leftEyePinhole: string;
@@ -57,6 +59,8 @@ export type EyesightFormValues = {
 };
 
 export const BLANK_EYESIGHT: EyesightFormValues = {
+  rightEyeDegreeAfterGlasses: "",
+  leftEyeDegreeAfterGlasses: "",
   leftEyeDegree: "",
   rightEyeDegree: "",
   leftEyePinhole: "",
@@ -67,3 +71,29 @@ export const BLANK_EYESIGHT: EyesightFormValues = {
   rightPrescribedGlassesDegree: "",
   comments: "",
 };
+
+type EyeReadings = {
+  leftEyeDegree?: string | null;
+  rightEyeDegree?: string | null;
+  leftEyePinhole?: string | null;
+  rightEyePinhole?: string | null;
+  leftEyeDegreeAfterGlasses?: string | null;
+  rightEyeDegreeAfterGlasses?: string | null;
+};
+
+/**
+ * Eyes whose recorded reading (unaided, pinhole or after glasses) is `code`, as "Right eye" /
+ * "Left eye". Used to flag NLP (no light perception) and HM (hand movement
+ * only) findings on the consult summary.
+ */
+export function eyesWithReading(eyesight: EyeReadings | null | undefined, code: "NLP" | "HM"): string[] {
+  if (!eyesight)
+    return [];
+  const is = (value?: string | null) => value?.trim().toUpperCase() === code;
+  const eyes: string[] = [];
+  if (is(eyesight.rightEyeDegree) || is(eyesight.rightEyePinhole) || is(eyesight.rightEyeDegreeAfterGlasses))
+    eyes.push("Right eye");
+  if (is(eyesight.leftEyeDegree) || is(eyesight.leftEyePinhole) || is(eyesight.leftEyeDegreeAfterGlasses))
+    eyes.push("Left eye");
+  return eyes;
+}

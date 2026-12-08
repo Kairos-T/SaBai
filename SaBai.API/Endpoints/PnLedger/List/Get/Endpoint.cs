@@ -11,7 +11,7 @@ public sealed class Endpoint(AppDbContext db) : EndpointWithoutRequest<Response>
     public override void Configure()
     {
         Get("/pn-ledger");
-        Roles(StaffRoles.PatientNavigation);
+        Roles(StaffRoles.PatientNavigationRead);
         Summary(s => s.Summary = "List per-PN balances and double-entry ledger entries");
     }
 
@@ -32,7 +32,7 @@ public sealed class Endpoint(AppDbContext db) : EndpointWithoutRequest<Response>
                 x.AmountUsd,
                 x.AmountRiels,
                 x.ReferralId,
-                PatientName = x.Referral != null ? x.Referral.Consult.Visit.Patient.Name : null,
+                PatientName = x.Referral != null ? x.Referral.Visit.Patient.Name : null,
                 x.ReversedEntryId,
                 x.Notes,
                 x.CreatedAt,

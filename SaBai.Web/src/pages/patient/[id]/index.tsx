@@ -1,7 +1,7 @@
 import PatientTopMenuLayout from "@/components/layouts/PatientTopMenuLayout";
 import { PatientPhoto } from "@/components/PatientPhoto";
 import PatientDetailSkeleton from "@/components/PatientDetailSkeleton";
-import { calculateAge } from "@/lib/utils/patient";
+import { calculateAge, formatPatientNameWithId } from "@/lib/utils/patient";
 import { useQuery } from "@tanstack/react-query";
 import {
   saBaiAPIEndpointsPatientsGetEndpointQueryOptions,
@@ -67,6 +67,9 @@ export default function PatientPage() {
     );
   }
 
+  const genderLabel = patient.gender === "male" ? "Male" : "Female";
+  const ageYears = calculateAge(patient.dateOfBirth);
+
   const details = [
     { label: "ID", value: patient.displayId },
     { label: "Name", value: patient.name },
@@ -77,13 +80,13 @@ export default function PatientPage() {
     { label: "Contact Number", value: patient.contactNo || "-" },
     {
       label: "Gender",
-      value: patient.gender === "male" ? "Male" : "Female",
+      value: genderLabel,
     },
     {
       label: "Date of Birth",
       value: new Date(patient.dateOfBirth).toLocaleDateString(),
     },
-    { label: "Age", value: `${calculateAge(patient.dateOfBirth)} years` },
+    { label: "Age", value: `${ageYears} years` },
     { label: "Drug Allergy", value: patient.drugAllergy },
     { label: "POOR", value: patient.hasPoorCard ? "Yes" : "No" },
     { label: "BS2", value: patient.hasBS2Card ? "Yes" : "No" },
@@ -97,7 +100,7 @@ export default function PatientPage() {
           items={[
             { label: "Home", href: paths.home() },
             { label: "Patients", href: paths.patient() },
-            { label: patient.name },
+            { label: formatPatientNameWithId(patient.displayId, patient.name) },
           ]}
         />
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
@@ -111,9 +114,11 @@ export default function PatientPage() {
             />
             <div className="flex-1">
               <h1 className="text-2xl font-semibold text-slate-900">
-                {patient.name}
+                {formatPatientNameWithId(patient.displayId, patient.name)}
               </h1>
-              <p className="text-slate-600">Simple patient profile details</p>
+              <p className="text-slate-600">
+                {ageYears} yrs • {genderLabel}
+              </p>
             </div>
             <EditPatientDetailsButton patient={patient} />
           </div>

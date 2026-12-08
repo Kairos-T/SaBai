@@ -35,6 +35,7 @@ import type {
 } from '@sabai/sdk/types'
 import { defineOfflineMutation, requestOptions } from '~/offline/defineOfflineMutation'
 import { apiConfig, queryKeys } from '~/utils/api'
+import { withoutRemovedDentalFields } from '~/utils/dental'
 
 /**
  * Station records for one visit: vitals, eyesight, dental and consults.
@@ -390,6 +391,8 @@ function eyesightRecord(vars: SaveEyesightVars, old: VisitEyesight | undefined):
     visitId: vars.visitId,
     leftEyeDegree: null,
     rightEyeDegree: null,
+    leftEyeDegreeAfterGlasses: null,
+    rightEyeDegreeAfterGlasses: null,
     leftEyePinhole: null,
     rightEyePinhole: null,
     leftAstigmatism: null,
@@ -398,7 +401,17 @@ function eyesightRecord(vars: SaveEyesightVars, old: VisitEyesight | undefined):
     leftPrescribedGlassesDegree: null,
     rightPrescribedGlassesDegree: null,
   }
-  return { ...blank, ...old, ...definedFields(vars.fields), id: old?.id ?? vars.id, visitId: vars.visitId } as VisitEyesight
+  const fields = definedFields(vars.fields)
+  // Records cached or queued before the after-glasses fields existed lack them (treated as unchanged/null);
+  // an empty string clears the reading, so the cached copy holds null like the server's.
+  for (const key of ['leftEyeDegreeAfterGlasses', 'rightEyeDegreeAfterGlasses'] as const) {
+    if (fields[key] === '')
+      fields[key] = null as unknown as undefined
+  }
+  const merged = { ...blank, ...old, ...fields, id: old?.id ?? vars.id, visitId: vars.visitId } as VisitEyesight
+  merged.leftEyeDegreeAfterGlasses ??= null
+  merged.rightEyeDegreeAfterGlasses ??= null
+  return merged
 }
 
 function applyEyesight(vars: SaveEyesightVars, queryClient: QueryClient) {
@@ -464,7 +477,7 @@ export interface SaveDentalVars {
 function applyDental(vars: SaveDentalVars, queryClient: QueryClient) {
   queryClient.setQueryData<VisitDental>(queryKeys.dental(vars.visitId), old => ({
     ...old,
-    ...vars.fields,
+    ...withoutRemovedDentalFields(vars.fields),
     diagnoses: vars.fields.diagnoses ?? [],
     id: old?.id ?? vars.id,
   }) as VisitDental)
@@ -482,7 +495,8 @@ export const saveDental = defineOfflineMutation({
       ...apiConfig,
       ...requestOptions(ctx),
       path: { visitId: vars.visitId },
-      body: { ...vars.fields, id: vars.id },
+      // Writes queued before dental referrals became referrals may still carry the removed referral fields.
+      body: { ...withoutRemovedDentalFields(vars.fields), id: vars.id },
     }).unwrap(),
   optimistic: applyDental,
   onSuccess: (saved, vars, queryClient) => {

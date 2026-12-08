@@ -2,6 +2,8 @@ import type { Option } from './options'
 import { cleanKhmerText, matchesSearchText } from './khmer'
 import { calculateAge, matchesTags, type TagMatchMode } from './patient'
 import type {
+  SaBaiAPIDomainReferralKindKey,
+  SaBaiAPIDomainReferralPriorityKey,
   SaBaiAPIDomainReferralStateKey,
   SaBaiAPIEndpointsReferralsGetResponse,
   SaBaiAPIEndpointsReferralsListGetResponse,
@@ -117,6 +119,30 @@ export function referralStateBadgeClass(state: SaBaiAPIDomainReferralStateKey): 
   }
 }
 
+/** Referrals cached before dental referrals existed have no `kind`; they are Medical. */
+export function isDentalReferral(referral: { kind?: SaBaiAPIDomainReferralKindKey | null }): boolean {
+  return referral.kind === 'Dental'
+}
+
+export const REFERRAL_PRIORITY_LABELS: Record<SaBaiAPIDomainReferralPriorityKey, string> = {
+  Urgent: 'Urgent',
+  Early: 'Early',
+  Routine: 'Routine',
+}
+
+/** Badge classes for a referral's priority (only dental referrals set one so far). */
+export function referralPriorityBadgeClass(priority: SaBaiAPIDomainReferralPriorityKey): string {
+  switch (priority) {
+    case 'Urgent':
+      return 'border-destructive/40 bg-destructive-subtle text-destructive'
+    case 'Early':
+      return 'border-warning-border bg-warning-subtle text-warning'
+    case 'Routine':
+    default:
+      return 'border-border bg-muted text-muted-foreground'
+  }
+}
+
 export const UNASSIGNED_PN_ON_RUN_KEY = '__unassigned__'
 /** The run filter's value for referrals not scheduled on any run. */
 export const UNSCHEDULED_RUN_KEY = '__unscheduled__'
@@ -182,6 +208,8 @@ export function matchesReferral(item: ReferralListItem, filters: ReferralFilterO
     item.referralSummary ?? '',
     item.referralNotes ?? '',
     item.referralOutcome ?? '',
+    item.recommendedFacility ?? '',
+    isDentalReferral(item) ? 'Dental' : '',
     REFERRAL_STATE_LABELS[item.referralState] ?? item.referralState,
     ...(item.tags ?? []),
   ]
@@ -443,4 +471,31 @@ export function referralStepSummary(
       return line.length > 80 ? `${line.slice(0, 79)}…` : line
     }
   }
+}
+
+export interface ConsultReferralRow {
+  id: string
+  referredFor: string
+  /** Absent when only the consult's own referral fields are known. */
+  stateKey: SaBaiAPIDomainReferralStateKey | null
+  summary: string | null
+  notes: string | null
+}
+
+/**
+ * What the previous-consults card shows for a consult's referral: every referral
+ * opened from it with its state, or, when that list is not available (a role that
+ * cannot read referrals, not loaded yet), the referral fields stored on the
+ * consult itself, without a state.
+ */
+export function consultReferralRows(
+  consult: { consultId: string, referredFor?: string | null, referralSummary?: string | null, referralNotes?: string | null },
+  referrals: readonly { id: string, referredFor: string, referralState: SaBaiAPIDomainReferralStateKey, referralSummary: string | null, referralNotes: string | null }[] | undefined,
+): ConsultReferralRow[] {
+  if (referrals?.length) {
+    return referrals.map(r => ({ id: r.id, referredFor: r.referredFor, stateKey: r.referralState, summary: r.referralSummary, notes: r.referralNotes }))
+  }
+  return consult.referredFor
+    ? [{ id: consult.consultId, referredFor: consult.referredFor, stateKey: null, summary: consult.referralSummary ?? null, notes: consult.referralNotes ?? null }]
+    : []
 }

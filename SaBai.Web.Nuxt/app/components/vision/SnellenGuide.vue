@@ -8,14 +8,23 @@ import { Button } from '@/components/ui/button'
  * with a tappable chart, and hands the readings back to the eyesight form.
  * Nothing is saved here — the form stays editable and is saved as usual.
  */
-const props = defineProps<{ current: GuideResults }>()
+const props = defineProps<{
+  /** What the form holds now, to show what a reading would replace. */
+  current: GuideResults
+  /** Measure corrected acuity with the fitted glasses, without a pinhole step. */
+  afterGlasses?: boolean
+}>()
 const emit = defineEmits<{ apply: [values: Partial<GuideResults>], close: [] }>()
 
 const state = ref<GuideState>(GUIDE_START)
 const history = ref<GuideState[]>([])
 /** Chart line picked on the current step (not recorded until confirmed). */
 const pickedLine = ref<number | null>(null)
-const modifier = ref('0')
+/**
+ * E's tapped for the ±i fine-tune: misses on the picked line, or extras read on
+ * the next line. The two never mix.
+ */
+const adjust = ref<{ kind: 'miss' | 'plus', indices: number[] } | null>(null)
 
 const step = computed(() => state.value.step)
 const eye = computed(() => ('eye' in step.value ? step.value.eye : null))
@@ -27,19 +36,33 @@ const unaided = computed(() => (eye.value ? state.value.results[`${eye.value}Eye
 const bodyEl = ref<HTMLElement>()
 const adjustEl = ref<HTMLElement>()
 
+const nextLine = computed(() => {
+  const index = CHART_LINES.findIndex(line => line.denominator === pickedLine.value)
+  return index >= 0 ? CHART_LINES[index + 1] ?? null : null
+})
+const modifier = computed(() => {
+  if (!adjust.value)
+    return 0
+  return adjust.value.kind === 'miss' ? -adjust.value.indices.length : adjust.value.indices.length
+})
+const markedIndices = computed(() => new Set(adjust.value?.indices ?? []))
+
 /** Shows a step from its top: the dialog body keeps its scroll position otherwise. */
 function show(next: GuideState) {
   state.value = next
   pickedLine.value = null
-  modifier.value = '0'
+  adjust.value = null
   nextTick(() => bodyEl.value?.parentElement?.scrollTo({ top: 0 }))
 }
 
 function send(event: GuideEvent) {
-  const next = guideAdvance(state.value, event)
-  if (next === state.value)
+  const previous = state.value
+  let next = guideAdvance(previous, event)
+  if (next === previous)
     return
-  history.value.push(state.value)
+  if (props.afterGlasses && next.step.kind === 'pinhole')
+    next = guideAdvance(next, { type: 'skip' })
+  history.value.push(previous)
   show(next)
 }
 
@@ -54,26 +77,74 @@ function restart() {
   show(GUIDE_START)
 }
 
-function pick(denominator: number) {
-  pickedLine.value = denominator
-  modifier.value = '0'
-  // On a phone the fine-tune row and the reading sit below the chart.
+function scrollToReading() {
+  // On a phone the reading sits below the chart.
   nextTick(() => adjustEl.value?.scrollIntoView({ block: 'nearest' }))
 }
 
-const modifierOptions = computed(() => {
-  if (pickedLine.value === null)
-    return []
-  const { minus } = modifierLimits(pickedLine.value)
-  const options = [{ value: '0', label: 'Whole line read' }]
-  for (let n = 1; n <= minus; n++)
-    options.unshift({ value: `${-n}`, label: `Missed ${n}` })
-  return options
-})
+function pick(denominator: number) {
+  pickedLine.value = denominator
+  adjust.value = null
+  scrollToReading()
+}
 
-/** The reading the picked line and adjustment describe, e.g. "6/9-1". */
+/** Adds or removes `index`, up to `limit` marks; the set empties back to no adjustment. */
+function toggleMark(kind: 'miss' | 'plus', index: number, limit: number) {
+  const previous = adjust.value
+  if (previous?.kind !== kind) {
+    adjust.value = { kind, indices: [index] }
+    return
+  }
+  if (previous.indices.includes(index)) {
+    const indices = previous.indices.filter(i => i !== index)
+    adjust.value = indices.length > 0 ? { kind, indices } : null
+    return
+  }
+  if (previous.indices.length < limit)
+    adjust.value = { kind, indices: [...previous.indices, index] }
+}
+
+/** Marks an E as a miss on the picked line or an extra read on the next line. */
+function toggleE(denominator: number, index: number) {
+  const onNext = nextLine.value !== null && denominator === nextLine.value.denominator
+  // A tap on any other line starts a new base reading from that line.
+  if (pickedLine.value !== denominator && !onNext) {
+    const { minus } = modifierLimits(denominator)
+    pickedLine.value = denominator
+    adjust.value = minus > 0 ? { kind: 'miss', indices: [index] } : null
+    scrollToReading()
+    return
+  }
+  if (denominator === pickedLine.value) {
+    const { minus } = modifierLimits(denominator)
+    if (minus > 0)
+      toggleMark('miss', index, minus)
+    return
+  }
+  const { plus } = modifierLimits(pickedLine.value!)
+  if (plus > 0)
+    toggleMark('plus', index, plus)
+}
+
+/** The reading the picked line and adjustment describe, e.g. "6/9-1" or "6/9+1". */
 const reading = computed(() =>
-  pickedLine.value === null ? '' : formatReading(pickedLine.value, Number(modifier.value || 0)))
+  pickedLine.value === null ? '' : formatReading(pickedLine.value, modifier.value))
+
+const isNext = (denominator: number) => nextLine.value !== null && denominator === nextLine.value.denominator
+/** Lines above the picked one are dimmed and not tappable, except the next line. */
+const isFaded = (denominator: number) =>
+  pickedLine.value !== null && denominator < pickedLine.value && !isNext(denominator)
+const isMarked = (denominator: number, index: number) => {
+  const kind = denominator === pickedLine.value ? 'miss' : isNext(denominator) ? 'plus' : null
+  return kind !== null && adjust.value?.kind === kind && markedIndices.value.has(index)
+}
+function eLabel(denominator: number, index: number) {
+  if (denominator === pickedLine.value)
+    return `Missed E ${index + 1} on line 6/${denominator}`
+  if (isNext(denominator))
+    return `Extra E ${index + 1} on next line 6/${denominator}`
+  return `E ${index + 1} on line 6/${denominator}`
+}
 
 /** What the pinhole step would record for the picked reading ("NI" when it is no better). */
 const pinholeOutcome = computed(() => (reading.value ? pinholeResult(unaided.value, reading.value) : ''))
@@ -90,23 +161,23 @@ const chartRows = CHART_LINES.map((line, row) => ({
 const LOW_VISION = {
   fingers: {
     title: 'Counting fingers',
-    todo: 'Stand about 1 metre in front of the patient and hold up 1 to 4 fingers. Try three times with a different number each time.',
+    todo: 'Hold up fingers 1 metre away from the patient and ask how many fingers are up.',
     say: 'How many fingers am I holding up?',
     question: 'Did the patient count the fingers correctly?',
     yes: 'Yes — record CF',
-    no: 'No',
+    no: 'No — check hand movement',
   },
   hand: {
     title: 'Hand movement',
-    todo: 'Wave your hand slowly about 30 cm in front of the eye, then hold it still. Repeat a few times.',
+    todo: 'Move your hand in front of the eye being tested and ask whether the patient can see movement.',
     say: 'Is my hand moving or still?',
     question: 'Can the patient tell when the hand is moving?',
     yes: 'Yes — record HM',
-    no: 'No',
+    no: 'No — check light perception',
   },
   light: {
     title: 'Light perception',
-    todo: 'Shine a torch into the eye from close by, switching it on and off. Make sure the other eye is fully covered.',
+    todo: 'Use a pen torch to shine light into the eye being tested. Keep the other eye covered.',
     say: 'Tell me when the light is on.',
     question: 'Can the patient tell when the light is on?',
     yes: 'Yes — record LP',
@@ -157,7 +228,7 @@ const nothingMeasured = computed(() => Object.keys(toApply.value).length === 0)
 
 <template>
   <AppDialog
-    title="Guided vision test"
+    :title="afterGlasses ? 'Guided vision test after glasses' : 'Guided vision test'"
     :description="`Step ${progress.position} of ${progress.total} · ${progress.label}`"
     size="lg"
     @close="emit('close')"
@@ -169,9 +240,12 @@ const nothingMeasured = computed(() => Object.keys(toApply.value).length === 0)
         <h3 class="text-base font-bold text-chrome">
           Before you start
         </h3>
+        <p v-if="afterGlasses" class="font-semibold">
+          The patient must wear the fitted glasses throughout this test. Results go into the after-glasses fields.
+        </p>
         <ol class="flex list-decimal flex-col gap-1.5 pl-5">
-          <li>Seat or stand the patient <strong>6 metres</strong> from the tumbling-E chart, with the chart at eye level and well lit.</li>
-          <li>Have something to cover one eye (an occluder or the patient's own palm) and a <strong>pinhole</strong>.</li>
+          <li>Seat or stand the patient <strong>3 metres</strong> from the tumbling-E chart, with the chart at eye level and well lit.</li>
+          <li>Have something to cover one eye (an occluder or the patient's own palm)<template v-if="!afterGlasses"> and a <strong>pinhole</strong></template>.</li>
           <li>Teach the task on the biggest E: the patient points their fingers the same way the legs of the E point (up, down, left or right).</li>
           <li>Test the <strong>right eye first</strong>, then the left. The covered eye stays open and is not pressed on.</li>
         </ol>
@@ -189,7 +263,7 @@ const nothingMeasured = computed(() => Object.keys(toApply.value).length === 0)
           <template v-if="step.kind === 'acuity'">
             <li>Cover the patient's <strong>{{ otherEyeName }}</strong> eye.</li>
             <li>Point to each line from the top and let the patient show which way every E points.</li>
-            <li>Stop at the first line where they get half or more wrong.</li>
+            <li>Stop at the first line where they get more than half wrong.</li>
           </template>
           <template v-else>
             <li>
@@ -208,61 +282,77 @@ const nothingMeasured = computed(() => Object.keys(toApply.value).length === 0)
 
         <div>
           <p :id="`chart-label-${step.kind}`" class="mb-1 font-semibold">
-            Tap the lowest line the patient read more than half of
+            Tap the lowest line the patient read half or more of. Then tap any E's they missed on that line, or any they got on the next line.
           </p>
           <div role="group" :aria-labelledby="`chart-label-${step.kind}`" class="border border-border bg-white">
-            <button
+            <div
               v-for="row in chartRows"
               :key="row.denominator"
-              type="button"
-              :aria-pressed="pickedLine === row.denominator"
-              :aria-label="`Line 6/${row.denominator}`"
-              class="flex min-h-11 w-full cursor-pointer items-center gap-3 border-b border-border px-3 py-1.5 text-left last:border-b-0 hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-              :class="pickedLine === row.denominator && 'bg-primary/10 outline-2 -outline-offset-2 outline-primary'"
+              :data-line="row.denominator"
+              class="flex min-h-11 w-full cursor-pointer items-center gap-2 border-b border-border px-2 py-1 last:border-b-0 hover:bg-accent/40 sm:gap-3 sm:px-3 sm:py-1.5"
+              :class="[
+                pickedLine === row.denominator && 'bg-primary/10 outline-2 -outline-offset-2 outline-primary hover:bg-primary/10',
+                isNext(row.denominator) && adjust?.kind === 'plus' && 'bg-accent/60',
+              ]"
               @click="pick(row.denominator)"
             >
-              <span class="w-14 shrink-0 font-mono text-sm font-bold text-chrome">6/{{ row.denominator }}</span>
-              <span
-                class="flex min-w-0 flex-1 items-center justify-center text-black transition-opacity motion-reduce:transition-none"
-                :class="pickedLine !== null && row.denominator < pickedLine && 'opacity-25'"
-                :style="{ gap: `${Math.max(6, row.size * 0.6)}px` }"
-                aria-hidden="true"
+              <button
+                type="button"
+                :aria-pressed="pickedLine === row.denominator"
+                :aria-label="`Line 6/${row.denominator}`"
+                class="flex min-h-11 w-14 shrink-0 cursor-pointer items-center justify-center font-mono text-sm font-bold text-chrome hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                :class="pickedLine === row.denominator && 'bg-primary/15'"
+                @click.stop="pick(row.denominator)"
               >
-                <svg
+                6/{{ row.denominator }}
+              </button>
+              <span
+                class="flex min-w-0 flex-1 flex-wrap items-center justify-center text-black transition-opacity motion-reduce:transition-none"
+                :class="isFaded(row.denominator) && 'opacity-25'"
+                :style="{ gap: `${Math.max(4, row.size * 0.35)}px` }"
+              >
+                <button
                   v-for="(turn, i) in row.turns"
-                  :key="i"
-                  viewBox="0 0 5 5"
-                  :width="row.size"
-                  :height="row.size"
-                  class="shrink-0"
-                  :style="{ transform: `rotate(${turn}deg)` }"
+                  :key="`${row.denominator}-${i}-${turn}`"
+                  type="button"
+                  :aria-pressed="isMarked(row.denominator, i)"
+                  :aria-label="eLabel(row.denominator, i)"
+                  :disabled="isFaded(row.denominator)"
+                  class="inline-flex min-h-11 min-w-11 items-center justify-center p-1 text-black focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default"
+                  :class="[
+                    isFaded(row.denominator) ? 'cursor-default' : 'cursor-pointer hover:bg-accent',
+                    isMarked(row.denominator, i) && adjust?.kind === 'miss' && 'bg-destructive/15 text-destructive outline-2 -outline-offset-2 outline-destructive',
+                    isMarked(row.denominator, i) && adjust?.kind === 'plus' && 'bg-primary/20 text-primary outline-2 -outline-offset-2 outline-primary',
+                  ]"
+                  @click.stop="toggleE(row.denominator, i)"
                 >
-                  <path d="M0 0H5V1H1V2H5V3H1V4H5V5H0Z" fill="currentColor" />
-                </svg>
+                  <svg
+                    viewBox="0 0 5 5"
+                    :width="row.size"
+                    :height="row.size"
+                    class="shrink-0"
+                    :style="{ transform: `rotate(${turn}deg)` }"
+                    aria-hidden="true"
+                  >
+                    <path d="M0 0H5V1H1V2H5V3H1V4H5V5H0Z" fill="currentColor" />
+                  </svg>
+                </button>
               </span>
               <PhCheck
                 weight="bold"
                 class="size-4 shrink-0 text-primary"
-                :class="pickedLine === null || row.denominator < pickedLine ? 'invisible' : ''"
+                :class="pickedLine === null || isFaded(row.denominator) || isNext(row.denominator) ? 'invisible' : ''"
                 aria-hidden="true"
               />
-            </button>
+            </div>
           </div>
           <p class="mt-1 text-xs text-muted-foreground touch:text-sm">
             Go by the line labels: the number of E's on each line of your printed chart may differ from this picture.
           </p>
         </div>
 
-        <div v-if="pickedLine !== null" ref="adjustEl" class="flex flex-col gap-1">
-          <span :id="`adjust-label-${step.kind}`" class="font-semibold">Fine-tune the 6/{{ pickedLine }} line</span>
-          <ChoiceGroup
-            :model-value="modifier"
-            :labelledby="`adjust-label-${step.kind}`"
-            :options="modifierOptions"
-            size="default"
-            @update:model-value="modifier = $event || '0'"
-          />
-          <p class="mt-1" role="status">
+        <div v-if="pickedLine !== null" ref="adjustEl">
+          <p role="status">
             <template v-if="step.kind === 'pinhole' && pinholeOutcome === 'NI'">
               <span class="font-mono font-bold">{{ reading }}</span> is no better than
               <span class="font-mono font-bold">{{ unaided }}</span> without the pinhole, so this is recorded as
@@ -270,6 +360,10 @@ const nothingMeasured = computed(() => Object.keys(toApply.value).length === 0)
             </template>
             <template v-else>
               Will record <span class="font-mono text-base font-bold text-chrome">{{ reading }}</span>
+              <span class="text-muted-foreground">
+                {{ adjust?.kind === 'miss' ? `(${adjust.indices.length} missed on this line)`
+                  : adjust?.kind === 'plus' ? `(${adjust.indices.length} on the next line)` : '(whole line)' }}
+              </span>
             </template>
           </p>
         </div>
@@ -313,9 +407,9 @@ const nothingMeasured = computed(() => Object.keys(toApply.value).length === 0)
                 Eye
               </th>
               <th scope="col" class="px-3 py-1.5 font-semibold">
-                Visual acuity
+                {{ afterGlasses ? 'Visual acuity after glasses' : 'Visual acuity' }}
               </th>
-              <th scope="col" class="px-3 py-1.5 font-semibold">
+              <th v-if="!afterGlasses" scope="col" class="px-3 py-1.5 font-semibold">
                 Pinhole
               </th>
             </tr>
@@ -326,7 +420,7 @@ const nothingMeasured = computed(() => Object.keys(toApply.value).length === 0)
                 {{ row.label }}
                 <span v-if="!row.measured" class="block text-xs font-normal text-muted-foreground touch:text-sm">Skipped — form left as it is</span>
               </th>
-              <td v-for="(cell, i) in [row.acuity, row.pinhole]" :key="i" class="px-3 py-2">
+              <td v-for="(cell, i) in (afterGlasses ? [row.acuity] : [row.acuity, row.pinhole])" :key="i" class="px-3 py-2">
                 <span v-if="cell.value" class="font-mono text-base font-bold">{{ cell.value }}</span>
                 <span v-else class="text-muted-foreground">{{ cell.blank }}</span>
                 <span v-if="cell.replaces" class="block text-xs text-warning touch:text-sm">
