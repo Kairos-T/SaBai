@@ -654,14 +654,32 @@ namespace SaBai.API.Migrations
                     b.Property<string>("LeftAstigmatism")
                         .HasColumnType("text");
 
+                    b.Property<bool?>("LeftEyeAfterGlassesCountsFingers")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("LeftEyeAfterGlassesPerceivesLight")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("LeftEyeAfterGlassesSeesHandMovement")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("LeftEyeCountsFingers")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("LeftEyeDegree")
                         .HasColumnType("text");
 
                     b.Property<string>("LeftEyeDegreeAfterGlasses")
                         .HasColumnType("text");
 
+                    b.Property<bool?>("LeftEyePerceivesLight")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("LeftEyePinhole")
                         .HasColumnType("text");
+
+                    b.Property<bool?>("LeftEyeSeesHandMovement")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("LeftPrescribedGlassesDegree")
                         .HasColumnType("text");
@@ -672,14 +690,32 @@ namespace SaBai.API.Migrations
                     b.Property<string>("RightAstigmatism")
                         .HasColumnType("text");
 
+                    b.Property<bool?>("RightEyeAfterGlassesCountsFingers")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("RightEyeAfterGlassesPerceivesLight")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("RightEyeAfterGlassesSeesHandMovement")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("RightEyeCountsFingers")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("RightEyeDegree")
                         .HasColumnType("text");
 
                     b.Property<string>("RightEyeDegreeAfterGlasses")
                         .HasColumnType("text");
 
+                    b.Property<bool?>("RightEyePerceivesLight")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("RightEyePinhole")
                         .HasColumnType("text");
+
+                    b.Property<bool?>("RightEyeSeesHandMovement")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("RightPrescribedGlassesDegree")
                         .HasColumnType("text");

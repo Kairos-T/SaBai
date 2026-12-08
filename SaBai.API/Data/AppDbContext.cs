@@ -430,6 +430,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.Entity<Eyesight>(entity =>
         {
             entity.HasIndex(x => x.VisitId).IsUnique();
+            // Low-vision checks (upstream #545) are stored in their own columns; this is a view over them.
+            entity.Ignore(x => x.LowVisionResults);
             entity
                 .HasOne(x => x.Visit)
                 .WithOne(x => x.Eyesight)
