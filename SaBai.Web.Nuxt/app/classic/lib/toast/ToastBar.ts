@@ -58,7 +58,7 @@ export const ToastBar = defineComponent({
           class: ['rht-toast-bar', toast.className, attrsClass],
           style: [animationStyle, attrsStyle as CSSProperties, withUnits(toast.style)],
         },
-        slots.default ? slots.default({ icon, message }) : [icon, message],
+        slots.default ? [slots.default({ icon, message })] : [icon, message],
       )
     }
   },

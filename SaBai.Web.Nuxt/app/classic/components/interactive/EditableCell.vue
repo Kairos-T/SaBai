@@ -21,7 +21,7 @@ interface EditableCellProps {
 
 withDefaults(defineProps<EditableCellProps>(), {
   label: '',
-  registerOptions: () => ({}),
+  registerOptions: undefined,
   multiline: false,
   maxLength: undefined,
 })
@@ -34,7 +34,7 @@ withDefaults(defineProps<EditableCellProps>(), {
       :name="name"
       :label="label"
       :rows="2"
-      :registerOptions="registerOptions"
+      :registerOptions="registerOptions ?? {}"
       :maxLength="maxLength"
     />
     <RHFInput
@@ -42,7 +42,7 @@ withDefaults(defineProps<EditableCellProps>(), {
       :type="type"
       :name="name"
       :label="label"
-      :registerOptions="registerOptions"
+      :registerOptions="registerOptions ?? {}"
       :maxLength="maxLength"
     />
   </template>

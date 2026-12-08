@@ -4,7 +4,7 @@
  * renders around the page): village and patient providers, sidebar, the
  * toaster next to the page, and the broadcast listener.
  */
-import { cloneVNode, isVNode, type FunctionalComponent } from 'vue'
+import { cloneVNode, Fragment, isVNode, type FunctionalComponent, type VNode } from 'vue'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import { useClassicDesign } from '~/classic/composables/useClassicDesign'
 import { provideVillageCode } from '~/classic/lib/context/VillageCodeContext'
@@ -28,10 +28,13 @@ const pageKey = (route: RouteLocationNormalizedLoaded) =>
   route.path.startsWith(paths.patient()) ? route.fullPath : route.path
 
 /** The layout's slot (app.vue's <NuxtPage>), with that key; adds no element. */
-const ClassicPage: FunctionalComponent = (_props, { slots }) =>
-  slots.default?.().map(vnode =>
-    isVNode(vnode) && typeof vnode.type === 'object' ? cloneVNode(vnode, { pageKey }) : vnode,
-  )
+const withPageKey = (vnodes: VNode[]): VNode[] =>
+  vnodes.flatMap((vnode) => {
+    if (vnode.type === Fragment && Array.isArray(vnode.children))
+      return withPageKey(vnode.children.filter(isVNode))
+    return typeof vnode.type === 'object' ? cloneVNode(vnode, { pageKey }) : vnode
+  })
+const ClassicPage: FunctionalComponent = (_props, { slots }) => withPageKey(slots.default?.() ?? [])
 </script>
 
 <template>
