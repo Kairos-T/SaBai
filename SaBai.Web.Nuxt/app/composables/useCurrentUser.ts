@@ -102,6 +102,21 @@ export function useCurrentUser() {
 }
 
 /**
+ * For the old design's sign-out (app/classic/lib/api/session.ts), once the API
+ * has ended the session: the route guard stops treating the user as signed in,
+ * and the patient data the new design keeps on this device is removed. Writes
+ * that have not been sent yet stay queued for when their author signs in again
+ * (the old design has no screen to ask about them).
+ */
+export async function forgetSignedInUser(queryClient: QueryClient): Promise<void> {
+  writeCachedUser(null);
+  if (ownOutboxItems().length === 0) await clearOfflineData().catch(console.error);
+  clearAllFormDrafts();
+  clearRecentPatients();
+  queryClient.clear();
+}
+
+/**
  * Ends the session on the API (clears the HttpOnly cookie), then removes
  * everything this device keeps for the user — cached data, queued writes,
  * drafts — and goes to the login page. Writes that have not been sent yet

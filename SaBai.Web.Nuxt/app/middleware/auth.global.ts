@@ -1,5 +1,9 @@
 import { toast } from "vue-sonner";
 
+/** The old design (pages under /classic) has its own sign-in page and home. */
+const CLASSIC_LOGIN = "/classic/login";
+const CLASSIC_HOME = "/classic";
+
 /**
  * Route protection. The session is an HttpOnly cookie JavaScript cannot read,
  * so the guard asks the API who is signed in (cached by the query client).
@@ -8,14 +12,15 @@ import { toast } from "vue-sonner";
 export default defineNuxtRouteMiddleware(async (to) => {
   const { $queryClient } = useNuxtApp();
   const user = await loadCurrentUser($queryClient);
-  const isLoginRoute = to.path === paths.login();
+  const classic = isClassicRoute(to);
+  const isLoginRoute = to.path === paths.login() || to.path === CLASSIC_LOGIN;
 
   if (!user && !isLoginRoute) {
-    return navigateTo({ path: paths.login(), query: { redirectTo: to.fullPath } });
+    return navigateTo({ path: classic ? CLASSIC_LOGIN : paths.login(), query: { redirectTo: to.fullPath } });
   }
 
   if (user && isLoginRoute) {
-    return navigateTo(paths.home());
+    return navigateTo(classic ? CLASSIC_HOME : paths.home());
   }
 
   if (to.meta.requiresAdmin && !isAdmin(user)) {
