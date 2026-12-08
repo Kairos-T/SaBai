@@ -22,9 +22,8 @@ const { data: patient } = usePatient(() => referral.value?.patientId ?? null)
 const { data: partners } = useReferralPartnersList()
 const { data: staff } = useStaffUsersList()
 
-useHead({
-  title: () => (referral.value ? `Referral · ${formatPatientNameWithId(referral.value.patientName, patient.value?.displayId)} · Sa'Bai` : "Referral · Sa'Bai"),
-})
+// No patient name in the title: titles are kept in the browser's history.
+useHead({ title: "Referral · Sa'Bai" })
 
 const formEl = ref<HTMLFormElement>()
 const { form, saved, changedSteps, isDirty, isSaving, isAdult, moneyErrors, draft, save, reset } = useReferralForm(referral, formEl)

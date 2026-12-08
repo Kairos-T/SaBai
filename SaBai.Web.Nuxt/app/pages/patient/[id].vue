@@ -26,7 +26,8 @@ async function onDeleted() {
   await navigateTo(paths.patient())
 }
 
-useHead({ title: () => `${patient.value?.name ?? 'Patient'} · Sa'Bai` })
+// No patient name in the title: titles are kept in the browser's history.
+useHead({ title: "Patient · Sa'Bai" })
 </script>
 
 <template>

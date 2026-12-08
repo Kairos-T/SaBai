@@ -46,7 +46,8 @@ const journeySummary = computed(() => {
   return next ? `Next: ${next.label} · ${done} of ${total} required done` : 'All required stations done'
 })
 
-useHead({ title: () => `${props.title}${props.patient ? ` — ${formatPatientNameWithId(props.patient.name, props.patient.displayId)}` : ''} · Sa'Bai` })
+// No patient name in the title: titles are kept in the browser's history.
+useHead({ title: () => `${props.title} · Sa'Bai` })
 </script>
 
 <template>
