@@ -22,10 +22,11 @@ providePatients()
  * Force remounts only for patient routes to avoid stale-detail flashes when
  * navigating between dynamic patient pages (e.g. /patient/1 -> /patient/2):
  * there the page's key is the whole URL (`key={router.asPath}` in `_app`).
- * Other pages keep Nuxt's key, the path.
+ * Every other page is keyed by its route pattern, so it stays mounted (and
+ * keeps its state) when only a parameter changes, as a Next.js page does.
  */
 const pageKey = (route: RouteLocationNormalizedLoaded) =>
-  route.path.startsWith(paths.patient()) ? route.fullPath : route.path
+  route.path.startsWith(paths.patient()) ? route.fullPath : (route.matched.at(-1)?.path ?? route.path)
 
 /** The layout's slot (app.vue's <NuxtPage>), with that key; adds no element. */
 const withPageKey = (vnodes: VNode[]): VNode[] =>
