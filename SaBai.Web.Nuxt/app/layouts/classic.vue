@@ -1,10 +1,43 @@
 <script setup lang="ts">
-/** Old design: SaBai.Web's default layout (sidebar, village and patient providers). */
+/**
+ * Old design: SaBai.Web's default layout (`withDefaultLayout` and what `_app`
+ * renders around the page): village and patient providers, sidebar, the
+ * toaster next to the page, and the broadcast listener.
+ */
+import { cloneVNode, isVNode, type FunctionalComponent } from 'vue'
+import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import { useClassicDesign } from '~/classic/composables/useClassicDesign'
+import { provideVillageCode } from '~/classic/lib/context/VillageCodeContext'
+import { providePatients } from '~/classic/lib/context/PatientsContext'
+import SidebarLayout from '~/classic/components/layouts/SidebarLayout.vue'
+import BroadcastListener from '~/classic/components/BroadcastListener.vue'
+import { Toaster } from '~/classic/lib/toast'
+import { paths } from '~/classic/utils/paths'
 
 useClassicDesign()
+provideVillageCode()
+providePatients()
+
+/**
+ * Force remounts only for patient routes to avoid stale-detail flashes when
+ * navigating between dynamic patient pages (e.g. /patient/1 -> /patient/2):
+ * there the page's key is the whole URL (`key={router.asPath}` in `_app`).
+ * Other pages keep Nuxt's key, the path.
+ */
+const pageKey = (route: RouteLocationNormalizedLoaded) =>
+  route.path.startsWith(paths.patient()) ? route.fullPath : route.path
+
+/** The layout's slot (app.vue's <NuxtPage>), with that key; adds no element. */
+const ClassicPage: FunctionalComponent = (_props, { slots }) =>
+  slots.default?.().map(vnode =>
+    isVNode(vnode) && typeof vnode.type === 'object' ? cloneVNode(vnode, { pageKey }) : vnode,
+  )
 </script>
 
 <template>
-  <slot />
+  <SidebarLayout>
+    <ClassicPage><slot /></ClassicPage>
+    <Toaster />
+  </SidebarLayout>
+  <BroadcastListener />
 </template>
