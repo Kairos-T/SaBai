@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { syncSelectValue } from '~/classic/components/referrals/controlledSelect'
 import { computed, useId } from 'vue'
 import IsRequiredStar from '~/classic/components/IsRequiredStar.vue'
 import { FaChevronDown } from '~/classic/icons'
@@ -78,10 +79,8 @@ const bindSelect = (
   field: ControllerRenderProps,
 ) => {
   field.ref(element)
-  const value = field.value ?? ''
-  if (element && element.value !== value) {
-    element.value = value
-  }
+  // The matching option, or the first enabled one when none matches (as React).
+  syncSelectValue(element, field.value ?? '')
 }
 </script>
 
