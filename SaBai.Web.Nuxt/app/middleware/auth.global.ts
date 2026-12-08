@@ -11,8 +11,8 @@ const CLASSIC_HOME = "/classic";
  */
 export default defineNuxtRouteMiddleware(async (to) => {
   const { $queryClient } = useNuxtApp();
-  const user = await loadCurrentUser($queryClient);
   const classic = isClassicRoute(to);
+  const user = await loadCurrentUser($queryClient, { offlinePrefetch: !classic });
   const isLoginRoute = to.path === paths.login() || to.path === CLASSIC_LOGIN;
 
   if (!user && !isLoginRoute) {

@@ -40,6 +40,14 @@ export function routeInDesign(route: RouteLocationNormalized, design: Design): R
   const isClassic = name === "classic" || name.startsWith(CLASSIC_ROUTE_PREFIX);
   if (isClassic === (design === "classic")) return undefined;
 
+  // The new design's station worklists are its patient list with a station
+  // filter; the old design has a page per station.
+  const station = route.query.station;
+  if (design === "classic" && name === "patient" && typeof station === "string") {
+    const stationPage = `${CLASSIC_ROUTE_PREFIX}${station}`;
+    if (/^[a-z-]+$/.test(station) && useRouter().hasRoute(stationPage)) return { name: stationPage };
+  }
+
   const target = design === "classic"
     ? (name === "index" ? "classic" : `${CLASSIC_ROUTE_PREFIX}${name}`)
     : (name === "classic" ? "index" : name.slice(CLASSIC_ROUTE_PREFIX.length));

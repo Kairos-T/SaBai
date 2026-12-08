@@ -72,13 +72,16 @@ export function currentUserQueryOptions() {
  * Resolves the session for route guards: the cached user, or a fresh `whoami`.
  * Returns null when signed out.
  */
-export async function loadCurrentUser(queryClient: QueryClient): Promise<StaffUser | null> {
+export async function loadCurrentUser(
+  queryClient: QueryClient,
+  { offlinePrefetch = true }: { offlinePrefetch?: boolean } = {},
+): Promise<StaffUser | null> {
   try {
     const user = await queryClient.ensureQueryData(currentUserQueryOptions());
     // Signed in: tell the offline layer who it is (only their queued writes are
     // sent; another user's cached data is dropped), send queued writes and
     // download the offline working set when due.
-    if (user && import.meta.client) startOfflineSync({ id: user.id, name: user.nickname || user.userName }, user.roles);
+    if (user && import.meta.client) startOfflineSync({ id: user.id, name: user.nickname || user.userName }, user.roles, { prefetch: offlinePrefetch });
     return user;
   } catch (error) {
     if (isUnauthorizedError(error)) return null;

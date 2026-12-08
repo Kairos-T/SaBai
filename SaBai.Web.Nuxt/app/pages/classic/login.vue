@@ -203,7 +203,7 @@ const checkedOf = (event: Event) => (event.target as HTMLInputElement).checked
             <label class="flex items-center gap-2 text-sm text-slate-700">
               <input
                 type="checkbox"
-                :checked="rememberMe"
+                :ref="(el) => { if (el) (el as HTMLInputElement).checked = rememberMe }"
                 @change="rememberMe = checkedOf($event)"
               >
               Keep me signed in on this device
@@ -236,7 +236,7 @@ const checkedOf = (event: Event) => (event.target as HTMLInputElement).checked
             >
               <input
                 type="checkbox"
-                :checked="rememberMachine"
+                :ref="(el) => { if (el) (el as HTMLInputElement).checked = rememberMachine }"
                 @change="rememberMachine = checkedOf($event)"
               >
               Don't ask for a code on this device again
