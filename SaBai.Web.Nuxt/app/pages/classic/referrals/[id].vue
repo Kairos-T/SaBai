@@ -87,6 +87,20 @@ const startEditing = () => {
   isEditing.value = true
 }
 
+/**
+ * React keeps a controlled `<textarea>` on its value and mirrors it in the
+ * default value (the element's text), without a `value` attribute; Vue's
+ * `:value` would add that attribute.
+ */
+const syncOutcomeTextArea = (
+  element: HTMLTextAreaElement | null,
+  value: string,
+) => {
+  if (!element) return
+  if (element.value !== value) element.value = value
+  if (element.defaultValue !== value) element.defaultValue = value
+}
+
 const submitOutcome = () => {
   if (!referral.value) return
   saveOutcome({
@@ -170,7 +184,7 @@ const submitOutcome = () => {
               </label>
               <textarea
                 id="referral-outcome"
-                :value="outcomeDraft"
+                :ref="(element) => syncOutcomeTextArea(element as HTMLTextAreaElement | null, outcomeDraft)"
                 rows="4"
                 placeholder="Enter referral outcome here..."
                 class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-400"

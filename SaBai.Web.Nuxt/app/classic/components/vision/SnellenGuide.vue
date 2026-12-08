@@ -459,8 +459,7 @@ const reviewRows = computed(() =>
       </template>
       <template v-else-if="lowVision">
         <h3 class="text-base font-bold text-slate-900">{{ eyeName }} eye: {{ lowVision.title }}</h3>
-        <p>
-          The patient could not read the top line. Keep the {{ otherEyeName }}
+        <p>The patient could not read the top line. Keep the {{ otherEyeName }}
           eye covered.</p>
         <p>{{ lowVision.todo }}</p>
         <p class="border-l-4 border-emerald-600 bg-slate-100 px-3 py-2">
@@ -535,44 +534,57 @@ const reviewRows = computed(() =>
         colour="emerald"
         :onClick="() => send({ type: 'start' })"
       />
-      <template v-else-if="step.kind === 'acuity'">
-        <Button title="Skip this eye" variant="outline" :onClick="() => send({ type: 'skip' })" />
+      <!--
+        One block for the three steps: React keeps the buttons of these steps
+        by position (the first stays the first, …), so keyboard focus stays on
+        a button when the step changes.
+      -->
+      <template
+        v-else-if="step.kind === 'acuity' || step.kind === 'pinhole' || step.kind === 'review'"
+      >
         <Button
-          title="Cannot read the top line"
+          :title="
+            step.kind === 'acuity'
+              ? 'Skip this eye'
+              : step.kind === 'pinhole'
+                ? 'Skip pinhole'
+                : 'Start over'
+          "
           variant="outline"
-          :onClick="() => send({ type: 'cannotRead' })"
+          :onClick="step.kind === 'review' ? restart : () => send({ type: 'skip' })"
         />
         <Button
-          :title="reading ? `Record ${reading}` : 'Pick a line'"
-          colour="emerald"
-          :disabled="!reading"
-          :onClick="() => send({ type: 'read', value: reading })"
-        />
-      </template>
-      <template v-else-if="step.kind === 'pinhole'">
-        <Button title="Skip pinhole" variant="outline" :onClick="() => send({ type: 'skip' })" />
-        <Button
-          title="No improvement (NI)"
-          variant="outline"
-          :onClick="() => send({ type: 'noImprovement' })"
-        />
-        <Button
-          :title="reading ? `Record ${pinholeOutcome}` : 'Pick a line'"
-          colour="emerald"
-          :disabled="!reading"
-          :onClick="() => send({ type: 'read', value: reading })"
-        />
-      </template>
-      <template v-else-if="step.kind === 'review'">
-        <Button title="Start over" variant="outline" :onClick="restart" />
-        <Button
-          title="Fill in the form"
-          colour="emerald"
-          :disabled="nothingMeasured"
-          :onClick="() => onApply(toApply)"
+          :title="
+            step.kind === 'acuity'
+              ? 'Cannot read the top line'
+              : step.kind === 'pinhole'
+                ? 'No improvement (NI)'
+                : 'Fill in the form'
+          "
+          :colour="step.kind === 'review' ? 'emerald' : 'white'"
+          :variant="step.kind === 'review' ? 'filled' : 'outline'"
+          :disabled="step.kind === 'review' ? nothingMeasured : false"
+          :onClick="
+            step.kind === 'review'
+              ? () => onApply(toApply)
+              : () => send({ type: step.kind === 'acuity' ? 'cannotRead' : 'noImprovement' })
+          "
         >
-          <template #icon><HiCheck aria-hidden="true" class="h-4 w-4" /></template>
+          <template v-if="step.kind === 'review'" #icon>
+            <HiCheck aria-hidden="true" class="h-4 w-4" />
+          </template>
         </Button>
+        <Button
+          v-if="step.kind !== 'review'"
+          :title="
+            reading
+              ? `Record ${step.kind === 'acuity' ? reading : pinholeOutcome}`
+              : 'Pick a line'
+          "
+          colour="emerald"
+          :disabled="!reading"
+          :onClick="() => send({ type: 'read', value: reading })"
+        />
       </template>
     </div>
   </Modal>

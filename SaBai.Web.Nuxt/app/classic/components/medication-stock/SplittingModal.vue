@@ -90,6 +90,16 @@ function onControlledChange(
   })
 }
 
+/**
+ * React keeps a controlled `<select>` on its `value` after every render; a
+ * `:value` binding would also add a `value` attribute React does not render.
+ */
+function bindSelect(element: HTMLSelectElement | null, value: string) {
+  if (element && element.value !== value) {
+    element.value = value
+  }
+}
+
 function handleSubmit() {
   const payload = splits.value.map((split) => ({
     location: split.location,
@@ -193,7 +203,7 @@ function handleSubmit() {
           </td>
           <td>
             <select
-              :value="split.stockStatus!"
+              :ref="(element) => bindSelect(element as HTMLSelectElement | null, split.stockStatus!)"
               @change="
                 onControlledChange(
                   $event,

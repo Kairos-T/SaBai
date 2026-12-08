@@ -39,6 +39,18 @@ const onUploaded = (photo: UploadedPhoto) => {
   setValue('imageFileId', photo.fileId, { shouldDirty: true })
 }
 
+// next/image does not lazy-load data: and blob: sources.
+const isLazy = computed(
+  () => !!src.value && !src.value.startsWith('data:') && !src.value.startsWith('blob:'),
+)
+
+// next/image, given an `onError`, sets the mounted image's `src` to itself so an error from
+// before mount is reported again; this also leaves the resolved (absolute) URL in the attribute.
+const onImageMounted = (vnode: { el: unknown }) => {
+  const img = vnode.el as HTMLImageElement | null
+  if (img) img.src = img.src
+}
+
 const onImageError = () => {
   brokenIds.value = [...brokenIds.value, imageFileId.value]
 }
@@ -52,13 +64,14 @@ const onImageError = () => {
     >
       <img
         alt="Patient's mouth"
-        loading="lazy"
+        :loading="isLazy ? 'lazy' : undefined"
         decoding="async"
         data-nimg="fill"
         class="object-cover"
         style="position:absolute;height:100%;width:100%;left:0;top:0;right:0;bottom:0;color:transparent"
         :src="src"
         @error="onImageError"
+        @vue:mounted="onImageMounted"
       />
     </div>
     <p v-else class="text-sm text-slate-500">{{
