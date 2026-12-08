@@ -1,5 +1,18 @@
+<script lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+
+/*
+ * In SaBai.Web this component is part of the page's layout (`getLayout`), so
+ * React keeps it, and the text typed in its search box, while the user moves
+ * between pages that have it, and drops it on a page that does not. Here each
+ * page renders its own copy, so the text is held outside the copies and is
+ * cleared once a navigation leaves none mounted.
+ */
+const searchText = ref('')
+let mountedCopies = 0
+</script>
+
 <script setup lang="ts">
-import { computed, ref } from 'vue'
 import SearchInput from '~/classic/components/interactive/inputs/SearchInput.vue'
 import { usePatients } from '~/classic/lib/context/PatientsContext'
 import PatientSearchResults from '~/classic/components/interactive/PatientSearchResults.vue'
@@ -10,7 +23,16 @@ defineProps<{
   getPatientLink?: (patientId: string) => string
 }>()
 
-const searchText = ref('')
+onMounted(() => {
+  mountedCopies++
+})
+onBeforeUnmount(() => {
+  mountedCopies--
+  setTimeout(() => {
+    if (mountedCopies === 0) searchText.value = ''
+  })
+})
+
 const setSearchText = (text: string) => {
   searchText.value = text
 }

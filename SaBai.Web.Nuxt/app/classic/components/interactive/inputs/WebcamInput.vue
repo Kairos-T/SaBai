@@ -2,6 +2,7 @@
 import { ref, useTemplateRef, watch } from 'vue'
 import toast from '~/classic/lib/toast'
 import Button from '~/classic/components/interactive/Button/Button.vue'
+import { TextNodes } from '~/classic/components/scanFace/textNodes'
 
 const videoConstraints = {
   width: 720,
@@ -118,6 +119,8 @@ watch(
   videoRef,
   (video, _previous, onCleanup) => {
     if (!video) return
+    // Vue sets `muted` as a property only; React also writes the attribute.
+    video.setAttribute('muted', '')
     const instance: Webcam = {
       video,
       hasUserMedia: false,
@@ -217,7 +220,6 @@ watch(
       <img
         v-if="imageDetails != null"
         alt=""
-        loading="lazy"
         decoding="async"
         data-nimg="fill"
         style="position: absolute; height: 100%; width: 100%; left: 0; top: 0; right: 0; bottom: 0; color: transparent"
@@ -232,7 +234,7 @@ watch(
     >
       <video id="webcam" ref="video" autoplay muted playsinline width="100%" />
       <Button title="Capture" colour="emerald" :disabled="!cameraReady" :on-click="webcamCapture" />
-      <p v-if="cameraError" class="text-center text-sm text-red-500">Camera unavailable: {{ cameraError }}</p>
+      <p v-if="cameraError" class="text-center text-sm text-red-500"><TextNodes :parts="['Camera unavailable: ', cameraError]" /></p>
     </div>
     <div class="mt-6 flex items-center justify-center">
       <template v-if="!cameraIsOpen">
