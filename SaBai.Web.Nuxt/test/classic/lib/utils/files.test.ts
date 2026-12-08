@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { MAX_FILE_SIZE_BYTES } from "~/classic/lib/constants/files";
 import {
   dataUrlToFile,
