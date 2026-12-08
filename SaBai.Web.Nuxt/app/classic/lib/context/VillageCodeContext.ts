@@ -8,6 +8,7 @@ import {
   type Ref,
 } from "vue";
 import { useQuery } from "@tanstack/vue-query";
+import { getClassicQueryClient } from "~/classic/lib/api/queryClient";
 import { saBaiAPIEndpointsVillageCodesListGetEndpointQueryOptions } from "#classic/sdk-hooks";
 import type { SaBaiAPIEndpointsVillageCodesListGetItem } from "@sabai/sdk/types";
 import { apiConfig } from "~/classic/lib/api/config";
@@ -44,6 +45,9 @@ export function provideVillageCode(): VillageCodeContextValue {
       { query: { includeHidden: false } },
       apiConfig,
     ),
+    // Named explicitly: the layout that calls this also provides the client,
+    // and a component cannot inject what it provides itself.
+    getClassicQueryClient(),
   );
 
   const villageCodes = computed(() => data.value?.villageCodes);

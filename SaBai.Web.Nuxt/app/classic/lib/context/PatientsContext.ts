@@ -9,6 +9,7 @@ import {
   type Ref,
 } from "vue";
 import { useQuery } from "@tanstack/vue-query";
+import { getClassicQueryClient } from "~/classic/lib/api/queryClient";
 import { saBaiAPIEndpointsPatientsListGetEndpointQueryOptions } from "#classic/sdk-hooks";
 import type { SaBaiAPIEndpointsPatientsListGetItem } from "@sabai/sdk/types";
 import { apiConfig } from "~/classic/lib/api/config";
@@ -38,6 +39,9 @@ const PatientsContext: InjectionKey<PatientsContextType> =
 export function providePatients(): PatientsContextType {
   const { data, isLoading, isRefetching } = useQuery(
     saBaiAPIEndpointsPatientsListGetEndpointQueryOptions({}, apiConfig),
+    // Named explicitly: the layout that calls this also provides the client,
+    // and a component cannot inject what it provides itself.
+    getClassicQueryClient(),
   );
 
   // put patients into object for quick access and mutation by id

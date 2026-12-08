@@ -148,8 +148,7 @@ const selectedVisit = computed(() =>
               <div
                 v-else-if="visits && visits.length > 0"
                 class="text-center py-12 text-slate-400 font-medium border-2 border-dashed border-slate-200 rounded-xl"
-              >
-                Please choose a visit to view vision data.</div>
+              >Please choose a visit to view vision data.</div>
             </div>
           </FormProvider>
         </div>

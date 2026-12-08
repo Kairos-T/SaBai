@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useAttrs } from 'vue'
+import { computed, ref, useAttrs } from 'vue'
 import { usePatientPhoto } from '~/classic/lib/api/patientPhoto'
 
 /**
@@ -33,6 +33,8 @@ const props = withDefaults(
 )
 
 const attrs = useAttrs()
+// As next/image: the alt text is hidden until the image fails to load, and stays shown after.
+const showAltText = ref(false)
 const pictureUrl = usePatientPhoto(() => props.patientId, () => props.hasPhoto)
 
 const imgAttrs = computed(() => {
@@ -50,14 +52,15 @@ const imgClass = computed(
 <template>
   <img
     alt="Patient Photo"
-    loading="lazy"
+    :loading="pictureUrl ? undefined : 'lazy'"
     :width="width"
     :height="height"
     decoding="async"
     data-nimg="1"
     v-bind="imgAttrs"
     :class="imgClass"
-    style="color: transparent"
+    :style="showAltText ? undefined : { color: 'transparent' }"
+    @error="showAltText = true"
     :src="pictureUrl ?? '/default-profile.webp'"
   >
 </template>
