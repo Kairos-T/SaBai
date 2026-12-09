@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PhCheck, PhFloppyDisk, PhPencilSimple, PhPlus, PhTrash } from '@phosphor-icons/vue'
+import { PhCheck, PhFloppyDisk, PhPlus, PhTrash } from '@phosphor-icons/vue'
 import { toast } from 'vue-sonner'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
@@ -18,13 +18,16 @@ import type { ProblemListEntry } from '@/utils/chart'
 
 /**
  * The doctor's consultation form for one visit. A new consult is appended on
- * save; when the visit already has one, the doctor first chooses between
- * amending it (PATCH: text, diagnoses, and for a referred consult its referral
- * summary and notes) and writing a new one. Orders, referral type and bus run
- * are not changed by an amend. `patient` and `visit` let a referral made offline
- * show in the referral list before it reaches the server. A new consult starts
- * from the patient's problem list: the latest past medical history is carried
- * into its field and earlier diagnoses can be added with one tap.
+ * save. When the visit already has one, the form starts as a one-line prompt
+ * to write another: the saved consults are listed once, in PreviousConsults,
+ * each with an Amend action the page passes here (`startAmend`, PATCH: text,
+ * diagnoses, and for a referred consult its referral summary and notes; orders,
+ * referral type and bus run are not changed by an amend). The form reports its
+ * `state` so that list can mark the consult being amended and hide Amend over
+ * unsaved input. `patient` and `visit` let a referral made offline show in the
+ * referral list before it reaches the server. A new consult starts from the
+ * patient's problem list: the latest past medical history is carried into its
+ * field and earlier diagnoses can be added with one tap.
  */
 const props = defineProps<{
   visitId: string
@@ -32,6 +35,13 @@ const props = defineProps<{
   patient?: PatientDetail
   visit?: SaBaiAPIEndpointsPatientsVisitsGetItem
 }>()
+export interface ConsultFormState {
+  /** The saved consult being amended, if any. */
+  amendingId: string | null
+  /** Unsaved input that an amend would replace. */
+  dirty: boolean
+}
+const emit = defineEmits<{ state: [state: ConsultFormState] }>()
 
 const consultFormSchema = z.object({
   pastMedicalHistory: z.string().trim().optional(),
@@ -394,7 +404,7 @@ async function submit() {
     toast.error(
       `Consult saved, but ${notPlaced.length === 1 ? "1 medication order wasn't" : `${notPlaced.length} medication orders weren't`} placed`,
       {
-        description: `${notPlaced.join('; ')}. ${notPlaced.length === 1 ? 'Add it' : 'Add them'} again from Previous consults with another medication or a smaller quantity.`,
+        description: `${notPlaced.join('; ')}. ${notPlaced.length === 1 ? 'Add it' : 'Add them'} again under Consults for this visit, with another medication or a smaller quantity.`,
         duration: 15_000,
       },
     )
@@ -534,52 +544,50 @@ function leaveAmend(keepDraft: boolean) {
   focusChoice()
 }
 
-const diagnosesLine = (consult: VisitConsult) =>
-  consult.diagnoses.map(d => d.category ? `${d.category}: ${d.details}` : d.details).join('; ')
+/** Amend `consult`, asked for from the list of this visit's consults. Refused over unsaved input (the list disables it then). */
+function requestAmend(consult: VisitConsult) {
+  if (isDirty.value || consult.isEditLocked || amending.value?.id === consult.id)
+    return
+  if (amending.value)
+    draft.flush()
+  startAmend(consult)
+}
+defineExpose({ startAmend: requestAmend })
+
+/** First line of the prompt shown when the visit already has a consult. */
+const alreadySaved = computed(() => {
+  const list = savedConsults.value
+  if (list.length > 1)
+    return `This visit already has ${list.length} consults.`
+  const only = list[0]
+  if (only?.doctorId && only.doctorId === user.value?.id)
+    return "You've already written a consult for this visit."
+  if (only?.doctorNickname)
+    return `Dr. ${only.doctorNickname} has already written a consult for this visit.`
+  return 'A consult has already been written for this visit.'
+})
+
+watch(
+  () => ({ amendingId: amending.value?.id ?? null, dirty: isDirty.value }),
+  state => emit('state', state),
+  { immediate: true, deep: true },
+)
+
 </script>
 
 <template>
   <form ref="formEl" novalidate aria-label="Doctor's consult form" class="min-w-0" @submit.prevent="submit"
     @keydown.enter="enterMovesToNextField">
-    <AppPanel v-if="showChoice" id="consult-choice" ref="choiceEl" title="This visit already has a consult">
-      <div class="flex flex-col gap-3">
-        <p class="text-xs text-muted-foreground touch:text-sm">
-          Amend a saved consult to correct it, or write a separate one.
+    <AppPanel v-if="showChoice" id="consult-choice" ref="choiceEl" title="Doctor's consult form">
+      <div class="flex flex-col items-start gap-3 text-sm">
+        <p class="text-muted-foreground">
+          {{ alreadySaved }}
         </p>
-        <ul class="flex flex-col gap-2">
-          <li
-            v-for="consult in savedConsults"
-            :key="consult.id"
-            class="flex flex-col gap-2 border border-border bg-stripe p-2 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div class="min-w-0">
-              <p class="text-xs font-semibold touch:text-sm">
-                {{ formatVisitDate(consult.date) }}
-              </p>
-              <p v-if="consult.doctorNickname" class="text-xs text-muted-foreground touch:text-sm">
-                Dr. {{ consult.doctorNickname }}
-              </p>
-              <p v-if="consult.diagnoses.length > 0" class="break-words text-xs touch:text-sm">
-                {{ diagnosesLine(consult) }}
-              </p>
-              <p v-if="consult.isEditLocked" :id="`consult-locked-${consult.id}`" class="mt-1 text-xs text-muted-foreground touch:text-sm">
-                Saved more than 24 hours ago, so it can no longer be amended.
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              class="max-sm:w-full"
-              :disabled="consult.isEditLocked"
-              :aria-label="`Amend the consult from ${formatVisitDate(consult.date)}`"
-              :aria-describedby="consult.isEditLocked ? `consult-locked-${consult.id}` : undefined"
-              @click="startAmend(consult)"
-            >
-              <PhPencilSimple aria-hidden="true" /> Amend
-            </Button>
-          </li>
-        </ul>
-        <Button class="w-full sm:w-auto sm:self-start" @click="startNew">
-          <PhPlus aria-hidden="true" /> Write a new consult
+        <p v-if="savedConsults.some(c => !c.isEditLocked)" class="text-muted-foreground">
+          Need to make changes? Use the <span class="font-semibold text-foreground">Amend</span> button on the consult.
+        </p>
+        <Button variant="outline" class="max-sm:w-full" @click="startNew">
+          <PhPlus aria-hidden="true" /> Start a new consult
         </Button>
       </div>
     </AppPanel>
@@ -693,10 +701,10 @@ const diagnosesLine = (consult: VisitConsult) =>
         </FormField>
 
         <p v-if="isAmending" class="border border-border bg-stripe p-2 text-xs text-muted-foreground touch:text-sm">
-          Medication orders for this consult are added, changed or cancelled under Previous consults, not here.
+          To add, change or cancel medication for this consult, go to Consults for this visit.
           {{ amendingWasReferred
-            ? 'You can still change its referral summary and notes; its referral type and bus run stay as they are.'
-            : 'Amending does not add a referral — write a new consult if one is needed.' }}
+            ? 'You can still change its referral summary and notes. The referral type and bus run stay the same.'
+            : "Amending won't add a referral. If the patient needs one, start a new consult." }}
         </p>
 
         <fieldset v-if="!isAmending" class="flex flex-col gap-2">
