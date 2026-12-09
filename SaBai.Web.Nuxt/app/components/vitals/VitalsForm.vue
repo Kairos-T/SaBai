@@ -51,6 +51,8 @@ watch(
     // While saving, the vitals appearing must not reload the form.
     if (isLoading.value || submitting.value)
       return
+    // Someone else saving this visit's vitals reloads the form: what was just typed here is kept as the draft first.
+    draft.flush()
     const values = blank()
     const data = vitalData.value
     if (data) {
@@ -150,7 +152,7 @@ async function submit() {
     saved.value = JSON.parse(JSON.stringify(data))
     draft.clear(JSON.parse(JSON.stringify(saved.value)))
     serviceTimer.saved()
-    notifySaved(outcome, 'Vitals saved.')
+    notifySaved(outcome, 'Vitals saved.', 'vitals.save')
   }
   finally {
     submitting.value = false
