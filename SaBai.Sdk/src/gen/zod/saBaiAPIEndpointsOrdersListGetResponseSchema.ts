@@ -21,6 +21,10 @@ export const saBaiAPIEndpointsOrdersListGetResponseSchema = z.object({
   remarks: z.string().nullable(),
   dispensedById: z.uuid().nullable(),
   dispensedAt: z.iso.datetime().nullable(),
+  preparedById: z.uuid().nullable(),
+  preparedAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
   allocations: systemCollectionsGenericIReadOnlyListOfSaBaiAPIEndpointsOrdersAllocationDetailsSchema,
+  patientName: z.string().nullish(),
+  patientDisplayId: z.string().nullish(),
 })

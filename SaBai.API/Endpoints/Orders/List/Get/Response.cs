@@ -19,11 +19,21 @@ public sealed record Response(
     string? Remarks,
     Guid? DispensedById,
     DateTimeOffset? DispensedAt,
+    Guid? PreparedById,
+    DateTimeOffset? PreparedAt,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<AllocationDetails> Allocations
+    IReadOnlyList<AllocationDetails> Allocations,
+    string? PatientName = null,
+    string? PatientDisplayId = null
 )
 {
-    public static Response From(OrderDetails d, Guid visitId, Guid patientId) =>
+    public static Response From(
+        OrderDetails d,
+        Guid visitId,
+        Guid patientId,
+        string? patientName = null,
+        string? patientDisplayId = null
+    ) =>
         new(
             d.Id,
             d.ConsultId,
@@ -38,7 +48,11 @@ public sealed record Response(
             d.Remarks,
             d.DispensedById,
             d.DispensedAt,
+            d.PreparedById,
+            d.PreparedAt,
             d.CreatedAt,
-            d.Allocations
+            d.Allocations,
+            patientName,
+            patientDisplayId
         );
 };

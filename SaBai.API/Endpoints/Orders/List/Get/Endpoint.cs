@@ -35,18 +35,45 @@ public sealed class Endpoint(AppDbContext db) : Endpoint<Request, List<Response>
         }
 
         var orders = await query
-            .OrderByDescending(x => x.Id)
+            // Orders still waiting for the pharmacist to prepare them come first; each group newest first.
+            .OrderByDescending(x => x.Status == OrderStatus.Pending && x.PreparedAt == null)
+            .ThenByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
             .Select(OrderDetails.Projection)
             .ToListAsync(ct);
 
+        // Who each order is for, so the pharmacy board can name the patient on dispensed orders too.
         var consultIds = orders.Select(o => o.ConsultId).Distinct().ToList();
-        var owners = await db.Consults.AsNoTracking()
+        var owners = await db
+            .Consults.AsNoTracking()
             .Where(c => consultIds.Contains(c.Id))
-            .Select(c => new { c.Id, c.VisitId, c.Visit.PatientId })
+            .Select(c => new
+            {
+                c.Id,
+                c.VisitId,
+                c.Visit.PatientId,
+                c.Visit.Patient.Name,
+                c.Visit.Patient.Number,
+                VillageCode = c.Visit.Patient.VillageCode != null
+                    ? c.Visit.Patient.VillageCode.Code
+                    : null,
+            })
             .ToDictionaryAsync(c => c.Id, ct);
 
         await Send.OkAsync(
-            [.. orders.Select(o => OrderResponse.From(o, owners[o.ConsultId].VisitId, owners[o.ConsultId].PatientId))],
+            [
+                .. orders.Select(o =>
+                {
+                    var owner = owners[o.ConsultId];
+                    return OrderResponse.From(
+                        o,
+                        owner.VisitId,
+                        owner.PatientId,
+                        owner.Name,
+                        Patient.FormatDisplayId(owner.VillageCode, owner.Number)
+                    );
+                }),
+            ],
             ct
         );
     }

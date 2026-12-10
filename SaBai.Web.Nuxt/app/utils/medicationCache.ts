@@ -272,6 +272,8 @@ export function upsertOrderInPharmacyQueue(
     visitId: string;
     visitDate: string;
     diagnoses: readonly SaBaiAPIEndpointsPharmacyOrdersGetDiagnosisItem[];
+    /** When the order was placed (default: now). */
+    createdAt?: string;
   },
 ): PharmacyQueue[] {
   const orderItem: PharmacyQueueOrder = {
@@ -283,6 +285,8 @@ export function upsertOrderInPharmacyQueue(
     dosageInstructions: input.dosageInstructions,
     isLowStock: input.isLowStock,
     allocations: [...input.allocations],
+    createdAt: input.createdAt ?? new Date().toISOString(),
+    preparedAt: null,
   };
 
   const queueCopy = [...queue];
@@ -325,7 +329,13 @@ export function upsertOrderInPharmacyQueue(
     if (orderExistsIndex === -1) {
       ordersCopy.push(orderItem);
     } else {
-      ordersCopy[orderExistsIndex] = orderItem;
+      // A re-applied edit keeps when the order was placed and packed.
+      const existing = ordersCopy[orderExistsIndex]!;
+      ordersCopy[orderExistsIndex] = {
+        ...orderItem,
+        createdAt: input.createdAt ?? existing.createdAt,
+        preparedAt: existing.preparedAt ?? null,
+      };
     }
     const diagnoses = visitBundle.diagnoses.length > 0 ? visitBundle.diagnoses : [...input.diagnoses];
     visitsCopy[visitIndex] = { ...visitBundle, orders: ordersCopy, diagnoses };
@@ -351,6 +361,8 @@ export function patchOrderInPharmacyQueue(
     unitOfMeasurement?: string;
     quantity?: number;
     allocations?: readonly OrderAllocation[];
+    /** When a pharmacist prepared it; null clears the mark. */
+    preparedAt?: string | null;
   },
 ): PharmacyQueue[] {
   if (patch.status === "DISPENSED" || patch.status === "CANCELLED") {

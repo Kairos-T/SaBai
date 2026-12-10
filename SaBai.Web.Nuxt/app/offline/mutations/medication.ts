@@ -666,6 +666,11 @@ export interface UpdateOrderVars {
   changeId: string
   /** Omitted: only the fields change and the order stays pending. */
   status?: Exclude<OrderStatusKey, 'PENDING'>
+  /** Pharmacists: mark the pending order prepared (true) or not (false). Not the same as dispensing. */
+  prepared?: boolean
+  /** Who prepared it, and when on their device (the server records its own). */
+  preparedById?: string | null
+  preparedAt?: string
   dosageInstructions?: string
   remarks?: string | null
   quantity?: number
@@ -745,8 +750,21 @@ function editPharmacyQueue(queryClient: QueryClient, edit: (queue: PharmacyPatie
 }
 
 /** After any order write: the server's orders, reservations and stock numbers replace the optimistic ones. */
-function refreshAfterOrderWrite(queryClient: QueryClient, saved?: MedicationOrder) {
-  if (saved) placeOrderInLists(queryClient, saved)
+function refreshAfterOrderWrite(
+  queryClient: QueryClient,
+  // Only the order list says which visit and patient an order is for; keep what is cached.
+  saved?: Omit<MedicationOrder, 'visitId' | 'patientId'> & Partial<Pick<MedicationOrder, 'visitId' | 'patientId'>>,
+) {
+  if (saved) {
+    const existing = findOrder(queryClient, saved.id)
+    placeOrderInLists(queryClient, {
+      visitId: existing?.visitId ?? '',
+      patientId: existing?.patientId ?? '',
+      patientName: existing?.patientName,
+      patientDisplayId: existing?.patientDisplayId,
+      ...saved,
+    })
+  }
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.orders() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.pharmacyOrders() }),
@@ -879,6 +897,8 @@ export const createOrder = defineOfflineMutation({
       remarks: vars.remarks,
       dispensedById: null,
       dispensedAt: null,
+      preparedById: null,
+      preparedAt: null,
       createdAt: vars.createdAt ?? existing?.createdAt ?? new Date().toISOString(),
       // Which batches it reserves is decided by the server.
       allocations: existing?.allocations ?? [],
@@ -904,6 +924,7 @@ export const createOrder = defineOfflineMutation({
           visitId: c.visitId,
           visitDate: c.visitDate,
           diagnoses: c.diagnoses,
+          createdAt: vars.createdAt,
         }))
       adjustVisitPharmacyJourney(queryClient, c.visitId, `${vars.id}:create`, journey => ({
         ...journey,
@@ -933,7 +954,20 @@ function describeOrderUpdate(vars: UpdateOrderVars) {
   if (vars.status === 'DISPENSED')
     return `Dispense ${name}: ${formatQuantity(vars.quantity ?? vars.before.quantity, vars.before.unit)}${forPatient}${vars.allocations ? ' from chosen batches' : ''}`
   if (vars.status === 'CANCELLED') return `Cancel order ${name}${forPatient}`
+  if (vars.prepared !== undefined && vars.dosageInstructions === undefined && vars.quantity === undefined)
+    return `${vars.prepared ? 'Mark packed' : 'Move back to waiting'}: ${name}${forPatient}`
   return `Change order ${name}${forPatient}`
+}
+
+/** The order's `preparedAt` after `vars`: set or cleared by `prepared`, else as it was. */
+function preparedAt(vars: UpdateOrderVars, current: { preparedAt: string | null }): string | null {
+  if (vars.prepared === undefined) return current.preparedAt
+  if (!vars.prepared) return null
+  return current.preparedAt ?? vars.preparedAt ?? new Date().toISOString()
+}
+function preparedById(vars: UpdateOrderVars, current: { preparedById: string | null }): string | null {
+  if (vars.prepared === undefined) return current.preparedById
+  return vars.prepared ? (current.preparedById ?? vars.preparedById ?? null) : null
 }
 
 export const updateOrder = defineOfflineMutation({
@@ -950,6 +984,7 @@ export const updateOrder = defineOfflineMutation({
       path: { id: vars.id },
       body: {
         status: vars.status,
+        prepared: vars.prepared,
         dosageInstructions: vars.dosageInstructions,
         remarks: vars.remarks,
         quantity: vars.quantity,
@@ -1009,6 +1044,8 @@ export const updateOrder = defineOfflineMutation({
         status: vars.status ?? current.status,
         dispensedById: vars.status === 'DISPENSED' ? (vars.dispensedById ?? null) : current.dispensedById,
         dispensedAt: vars.status === 'DISPENSED' ? (vars.dispensedAt ?? current.dispensedAt) : current.dispensedAt,
+        preparedById: preparedById(vars, current),
+        preparedAt: preparedAt(vars, current),
         // A cancelled order holds nothing; a dispensed one keeps what it took.
         allocations: vars.status === 'CANCELLED' ? [] : allocations,
       })
@@ -1022,6 +1059,7 @@ export const updateOrder = defineOfflineMutation({
       unitOfMeasurement: vars.unit,
       quantity: vars.quantity,
       allocations: reallocates ? [] : undefined,
+      preparedAt: vars.prepared === undefined ? undefined : vars.prepared ? (vars.preparedAt ?? new Date().toISOString()) : null,
     }))
 
     if (vars.visitId && vars.status) {
