@@ -32,7 +32,6 @@ import {
 } from './dentalForm'
 import {
   BRUSHING_FREQUENCY,
-  BRUSHING_FREQUENCY_LABEL,
   EXTRAORAL_EXAM,
   HISTORY_YES_NO,
   INTRAORAL_EXAM,
@@ -157,7 +156,7 @@ const tabs = SECTIONS.filter((s) => s.tab)
             />
             <ChipGroup
               name="brushingFrequency"
-              :label="BRUSHING_FREQUENCY_LABEL"
+              label="Brushing frequency"
               :options="BRUSHING_FREQUENCY"
             />
             <ChipGroup
