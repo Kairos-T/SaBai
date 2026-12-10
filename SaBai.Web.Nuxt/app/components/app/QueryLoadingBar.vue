@@ -7,22 +7,21 @@ import { useIsFetching } from '@tanstack/vue-query'
  * a moment, so quick refreshes don't flicker, and is decorative: every list
  * has its own loading message, so it is hidden from assistive tech.
  *
- * About one in three appearances rolls a rainbow fill instead of the usual
- * sky blue — pure whimsy, no behaviour change.
+ * About one in three appearances swaps the sky-blue slide for the plugin
+ * Nyan Cat sprite (native 32×32) on a JetBrains-style seven-band streak.
  */
 const SHOW_AFTER_MS = 250
-const RAINBOW_CHANCE = 1 / 3
+const NYAN_CHANCE = 1 / 3
 
 const fetching = useIsFetching()
 const visible = ref(false)
-const rainbow = ref(false)
+const nyan = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 
 watch(() => fetching.value > 0, (busy) => {
   clearTimeout(timer)
   if (busy) {
-    // Pick the look when a fetch starts so the fill colour is ready when shown.
-    rainbow.value = Math.random() < RAINBOW_CHANCE
+    nyan.value = Math.random() < NYAN_CHANCE
     timer = setTimeout(() => (visible.value = true), SHOW_AFTER_MS)
   }
   else {
@@ -36,41 +35,92 @@ onBeforeUnmount(() => clearTimeout(timer))
 <template>
   <div
     aria-hidden="true"
-    class="query-loading-bar pointer-events-none fixed inset-x-0 top-0 z-[70] h-0.5 overflow-hidden transition-opacity duration-200"
-    :class="visible ? 'opacity-100' : 'opacity-0'"
+    class="query-loading-bar pointer-events-none fixed inset-x-0 z-[70] overflow-visible transition-[height,opacity,top] duration-200"
+    :class="[
+      visible ? 'opacity-100' : 'opacity-0',
+      visible && nyan ? 'query-loading-bar--nyan top-px h-[7px]' : 'top-0 h-0.5',
+    ]"
     :data-loading="visible || undefined"
-    :data-rainbow="rainbow || undefined"
+    :data-nyan="nyan || undefined"
     data-query-loading-bar
   >
     <div
-      v-if="visible"
-      class="query-loading-bar-fill h-full w-1/3"
-      :class="rainbow ? 'query-loading-bar-fill--rainbow' : 'bg-sky-400'"
+      v-if="visible && nyan"
+      class="query-loading-nyan-track absolute inset-0"
     />
+    <template v-if="visible">
+      <div
+        v-if="nyan"
+        class="query-loading-nyan-slide absolute inset-y-0 w-[38%] max-w-sm overflow-visible"
+      >
+        <div class="query-loading-nyan-trail absolute inset-y-0 inset-x-0 min-w-0 pe-4" />
+        <img
+          src="/nyan-cat.png"
+          alt=""
+          width="32"
+          height="32"
+          class="query-loading-nyan-cat"
+          draggable="false"
+        >
+      </div>
+      <div
+        v-else
+        class="query-loading-bar-fill h-full w-1/3 bg-sky-400"
+      />
+    </template>
   </div>
 </template>
 
 <style scoped>
-.query-loading-bar-fill {
+.query-loading-bar-fill,
+.query-loading-nyan-slide {
   animation: query-loading-slide 1.2s ease-in-out infinite;
 }
 
-.query-loading-bar-fill--rainbow {
+/* Muted track under the rainbow wedge (NyanProgressBar inactive chrome). */
+.query-loading-nyan-track {
+  background: rgb(165 165 165 / 22%);
+}
+
+/*
+ * Seven equal discrete bands — same colours and stops as
+ * batya239/NyanProgressBar (java.awt RED → ORANGE → YELLOW → GREEN → cyan → blue → #5a009d).
+ * 7px height gives one physical pixel per band at 1×.
+ */
+.query-loading-nyan-trail {
+  border-radius: 9999px;
   background: linear-gradient(
-    90deg,
-    #ff0000,
-    #ff7a00,
-    #ffd400,
-    #22c55e,
-    #0ea5e9,
-    #6366f1,
-    #a855f7,
-    #ff0000
+    to bottom,
+    #ff0000 0%,
+    #ff0000 14.285714%,
+    #ffc800 14.285714%,
+    #ffc800 28.571429%,
+    #ffff00 28.571429%,
+    #ffff00 42.857143%,
+    #00ff00 42.857143%,
+    #00ff00 57.142857%,
+    #00ffff 57.142857%,
+    #00ffff 71.428571%,
+    #0000ff 71.428571%,
+    #0000ff 85.714286%,
+    #5a009d 85.714286%,
+    #5a009d 100%
   );
-  background-size: 200% 100%;
-  animation:
-    query-loading-slide 1.2s ease-in-out infinite,
-    query-loading-rainbow 1.5s linear infinite;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 35%),
+    0 0 0 1px rgb(0 0 0 / 6%);
+}
+
+/* Native 32×32 asset — no downscale (scaling pixels looks wrong). */
+.query-loading-nyan-cat {
+  position: absolute;
+  top: 100%;
+  inset-inline-end: 0;
+  width: 32px;
+  height: 32px;
+  max-width: none;
+  translate: 50% 0;
+  image-rendering: pixelated;
 }
 
 @keyframes query-loading-slide {
@@ -82,25 +132,29 @@ onBeforeUnmount(() => clearTimeout(timer))
   }
 }
 
-@keyframes query-loading-rainbow {
-  from {
-    background-position: 0% 50%;
-  }
-  to {
-    background-position: 200% 50%;
-  }
-}
-
-/* No sliding for people who ask for less motion: a still, full-width line instead. */
 @media (prefers-reduced-motion: reduce) {
-  .query-loading-bar-fill {
+  .query-loading-bar-fill,
+  .query-loading-nyan-slide {
+    left: 0;
     width: 100%;
+    max-width: none;
     animation: none;
     opacity: 0.7;
   }
 
-  .query-loading-bar-fill--rainbow {
-    background-position: 0% 50%;
+  .query-loading-nyan-slide {
+    inset-inline: 0;
+    width: auto;
+    max-width: none;
+  }
+
+  .query-loading-nyan-trail {
+    inset-inline-end: 2.25rem;
+  }
+
+  .query-loading-nyan-cat {
+    inset-inline-end: 2.25rem;
+    translate: 50% 0;
   }
 }
 </style>
