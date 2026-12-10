@@ -49,6 +49,13 @@ public static class Extensions
     public static TBuilder ConfigureOpenTelemetry<TBuilder>(this TBuilder builder)
         where TBuilder : IHostApplicationBuilder
     {
+        // Apply New Relic / OTLP export defaults before the exporter reads OTEL_* variables.
+        OpenTelemetryDefaults.ApplyOtlpExportDefaults(builder.Configuration);
+        OpenTelemetryDefaults.ConfigureMetricReaderForNewRelic(
+            builder.Services,
+            builder.Configuration
+        );
+
         // Exported log records carry the message template and its arguments, not the formatted
         // text, and no scopes (ASP.NET Core's request scope holds the raw path). Log arguments
         // must still never be PHI: they are exported as attributes.
@@ -75,7 +82,11 @@ public static class Extensions
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
                     // Sign-in, user-manager and lockout counters from ASP.NET Core Identity.
-                    .AddMeter("Microsoft.AspNetCore.Identity");
+                    .AddMeter("Microsoft.AspNetCore.Identity")
+                    // Clinic-domain counters and histograms (face search, pharmacy, sync, …).
+                    .AddMeter(OpenTelemetryDefaults.SaBaiMeterName)
+                    // Npgsql connection / command metrics when the driver emits them.
+                    .AddMeter("Npgsql");
             })
             .WithTracing(tracing =>
             {
@@ -84,11 +95,16 @@ public static class Extensions
                     .AddProcessor(new UrlRedactionProcessor())
                     .AddSource(builder.Environment.ApplicationName)
                     .AddAspNetCoreInstrumentation(tracing =>
+                    {
                         // Exclude health check requests from tracing
                         tracing.Filter = context =>
                             !context.Request.Path.StartsWithSegments(HealthEndpointPath)
-                            && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath)
-                    )
+                            && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath);
+                        // Continue traces started by New Relic Browser RUM (W3C Trace Context
+                        // on /api → proxy → this service). Default propagator is already W3C;
+                        // keep RecordException so failed clinic calls show on the joined trace.
+                        tracing.RecordException = true;
+                    })
                     // Uncomment the following line to enable gRPC instrumentation (requires the OpenTelemetry.Instrumentation.GrpcNetClient package)
                     //.AddGrpcClientInstrumentation()
                     .AddHttpClientInstrumentation();
