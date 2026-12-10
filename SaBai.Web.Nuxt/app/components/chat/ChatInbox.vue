@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toast } from 'vue-sonner'
 import { PhArrowUpRight, PhArrowsClockwise, PhBellSlash, PhChecks, PhNotebook } from '@phosphor-icons/vue'
 import type { Component } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
@@ -11,8 +12,7 @@ import type { NotificationItem } from '~/composables/useNotifications'
  * referrals if you are a PN. Kept on the server, so they are here even when
  * the push notification was dismissed or never reached this device.
  *
- * Opening the tab marks what it shows as read; those stay highlighted until
- * you leave the tab, so you can still see which ones are new.
+ * Read state changes only when a notification is opened or Mark all read is chosen.
  */
 const {
   items,
@@ -37,25 +37,17 @@ const KIND_ICONS: Record<SaBaiAPIDomainStaffNotificationKindKey, Component> = {
   referral: PhArrowUpRight,
 }
 
-/** Unread when this tab showed them; still marked as new while it stays open. */
-const fresh = ref(new Set<string>())
-
-watch(items, (now) => {
-  const unread = now.filter(x => !x.readAt)
-  if (!unread.length)
-    return
-  fresh.value = new Set([...fresh.value, ...unread.map(x => x.id)])
-  // Up to the newest one on screen: one that arrives meanwhile stays unread.
-  markRead.mutate({ upTo: newestId(unread) })
-}, { immediate: true })
+function readError(error: unknown) {
+  toast.error(getApiErrorMessage(error, "Couldn't mark notifications as read. Try again."))
+}
 
 function markAllRead() {
-  markRead.mutate({})
+  markRead.mutate({}, { onError: readError })
 }
 
 function open(item: NotificationItem) {
   if (!item.readAt)
-    markRead.mutate({ ids: [item.id] })
+    markRead.mutate({ ids: [item.id] }, { onError: readError })
   if (!item.url)
     return
   // On a phone the chat covers the page, so get out of the way of where you are going.
@@ -111,7 +103,7 @@ function fullTime(iso: string) {
           <button
             type="button"
             class="flex w-full items-start gap-2.5 px-3 py-2.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none touch:py-3"
-            :class="(fresh.has(item.id) || !item.readAt) && 'bg-band'"
+            :class="!item.readAt && 'bg-band'"
             :data-chat-autofocus="i === 0 ? '' : undefined"
             @click="open(item)"
           >
@@ -123,7 +115,7 @@ function fullTime(iso: string) {
             <span class="flex min-w-0 flex-1 flex-col gap-0.5">
               <span class="flex items-baseline gap-2">
                 <span class="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-                  <span v-if="fresh.has(item.id) || !item.readAt" class="sr-only">New: </span>{{ item.title }}
+                  <span v-if="!item.readAt" class="sr-only">New: </span>{{ item.title }}
                 </span>
                 <time
                   :datetime="item.createdAt"
@@ -134,7 +126,7 @@ function fullTime(iso: string) {
               <span v-if="item.body" class="line-clamp-2 text-xs text-muted-foreground touch:text-sm">{{ item.body }}</span>
             </span>
             <span
-              v-if="fresh.has(item.id) || !item.readAt"
+              v-if="!item.readAt"
               class="mt-1.5 size-2 shrink-0 bg-destructive"
               aria-hidden="true"
             />
