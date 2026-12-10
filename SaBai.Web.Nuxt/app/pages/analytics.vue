@@ -6,6 +6,7 @@ const range = ref<DateRange>(lastDays(7))
 const compareMode = ref<CompareMode>('previous')
 const compareFrom = ref('')
 const age = ref<AgeGroup>('All')
+const metric = ref<MetricKey>('patientsSeen')
 const valid = computed(() => rangeError(range.value.from, range.value.to) === null)
 
 const { data, isLoading, isError, error, isFetching } = useDailyAnalytics(range, valid, age)
@@ -55,8 +56,8 @@ const comparedLabel = computed(() => (comparison.value ? rangeLabel(comparison.v
       <p v-if="age !== 'All'" class="border border-band-border bg-accent px-3 py-2 text-xs font-semibold text-accent-foreground touch:text-sm" data-age-note>
         {{ age === 'Under18' ? 'Under 18' : 'Aged 18 and over' }} only, by age on the day of each record. Stock covers all ages.
       </p>
-      <SummaryTiles :totals="data.totals" :compared="comparedData?.totals" />
-      <DailyBarChart :days="data.days" :compared="comparedData?.days" :compared-label="comparedLabel" />
+      <SummaryTiles v-model:metric="metric" :totals="data.totals" :compared="comparedData?.totals" />
+      <DailyBarChart v-model:metric="metric" :days="data.days" :compared="comparedData?.days" :compared-label="comparedLabel" />
       <DiagnosisBreakdown :categories="data.diagnosisCategories" :compared="comparedData?.diagnosisCategories" />
       <StateMessage
         v-if="medications.isError.value && !medications.data.value"
