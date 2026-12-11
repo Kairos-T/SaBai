@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const metric = defineModel<MetricKey>('metric', { default: 'patientsSeen' })
 const props = defineProps<{
   totals: DayStats
   /** Totals of the compared days, when a comparison is on and loaded. */
@@ -14,7 +15,19 @@ const props = defineProps<{
         :label="metricInfo(key).label"
         :value="props.totals[key].toLocaleString('en-GB')"
         :detail="props.compared ? undefined : metricInfo(key).hint"
-      />
+      >
+        <template #value>
+          <button
+            type="button"
+            class="text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            :aria-label="`Chart ${metricInfo(key).label}`"
+            :aria-pressed="metric === key"
+            @click="metric = key"
+          >
+            {{ props.totals[key].toLocaleString('en-GB') }}
+          </button>
+        </template>
+      </StatTile>
       <ChangeNote v-if="props.compared" :current="props.totals[key]" :previous="props.compared[key]" />
     </li>
   </ul>

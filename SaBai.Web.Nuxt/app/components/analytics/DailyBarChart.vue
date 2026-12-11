@@ -15,7 +15,7 @@ const props = defineProps<{
   comparedLabel?: string
 }>()
 
-const metric = ref<MetricKey>('patientsSeen')
+const metric = defineModel<MetricKey>('metric', { default: 'patientsSeen' })
 const info = computed(() => metricInfo(metric.value))
 const pairs = computed(() => props.days.map((day, i) => ({ day, before: props.compared?.[i] ?? null })))
 const max = computed(() => Math.max(0, ...pairs.value.flatMap(p => [p.day[metric.value], p.before?.[metric.value] ?? 0])))
