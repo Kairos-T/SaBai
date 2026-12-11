@@ -5,7 +5,7 @@ import { normalizeRegistrationRemarks } from './registrationRemarks'
 
 /*
  * The registration fields of the edit patient form (upstream #528): the remarks
- * and, for a patient under 18, scoliosis, pallor and the puberty milestones of
+ * and, for a patient aged 18 or under, scoliosis, pallor and the puberty milestones of
  * their gender. The API stores them on the patient's earliest visit. Like the
  * vitals form, every answer is held as text ('' = unanswered, 'true'/'false' for
  * yes/no) so the form can be compared and drafted.
@@ -83,8 +83,8 @@ export function normalizeRegistration(values: Partial<PatientRegistrationValues>
   return out as PatientRegistrationValues
 }
 
-/** Scoliosis, pallor and puberty are only kept for a patient under 18 (by the date of birth after the edit). */
-export function isUnder18(dateOfBirth: string, asOf: Date | string = new Date()): boolean {
+/** Scoliosis, pallor and puberty are only kept for a patient aged 18 or under (by the date of birth after the edit). */
+export function isPediatric(dateOfBirth: string, asOf: Date | string = new Date()): boolean {
   if (!dateOfBirth)
     return false
   const born = new Date(dateOfBirth)
@@ -103,9 +103,9 @@ export function registrationPubertySigns(gender: string) {
 }
 
 /** Per-field messages for the puberty ages; empty when they are all fine. */
-export function registrationErrors(values: PatientRegistrationValues, gender: string, under18: boolean): Partial<Record<RegistrationAgeKey, string>> {
+export function registrationErrors(values: PatientRegistrationValues, gender: string, pediatric: boolean): Partial<Record<RegistrationAgeKey, string>> {
   const errors: Partial<Record<RegistrationAgeKey, string>> = {}
-  if (!under18)
+  if (!pediatric)
     return errors
   for (const { sign } of registrationPubertySigns(gender)) {
     const age = values[`${sign}Age`].trim()
@@ -136,13 +136,13 @@ export function registrationChanges(
   values: PatientRegistrationValues,
   saved: PatientRegistrationValues,
   gender: string,
-  under18: boolean,
+  pediatric: boolean,
 ): RegistrationFields | undefined {
   const out: RegistrationFields = {}
   if (values.registrationRemarks.trim() !== saved.registrationRemarks.trim())
     out.registrationRemarks = normalizeRegistrationRemarks(values.registrationRemarks) ?? ''
 
-  if (under18) {
+  if (pediatric) {
     if (values.scoliosis.trim() !== saved.scoliosis.trim())
       out.scoliosis = values.scoliosis.trim()
     if (values.pallor !== saved.pallor && values.pallor !== '')

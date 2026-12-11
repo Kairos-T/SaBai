@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   blankRegistration,
-  isUnder18,
+  isPediatric,
   normalizeRegistration,
   registrationChanges,
   registrationErrors,
@@ -36,10 +36,12 @@ describe('registrationValues', () => {
 })
 
 describe('who is asked what', () => {
-  it('under 18 is by the date of birth', () => {
-    expect(isUnder18('2010-12-09T00:00:00Z', asOf)).toBe(true)
-    expect(isUnder18('2008-12-08T00:00:00Z', asOf)).toBe(false)
-    expect(isUnder18('', asOf)).toBe(false)
+  it('18 or under is by the date of birth', () => {
+    expect(isPediatric('2010-12-09T00:00:00Z', asOf)).toBe(true)
+    expect(isPediatric('2008-12-08T00:00:00Z', asOf)).toBe(true)
+    expect(isPediatric('2007-12-09T00:00:00Z', asOf)).toBe(true)
+    expect(isPediatric('2007-12-08T00:00:00Z', asOf)).toBe(false)
+    expect(isPediatric('', asOf)).toBe(false)
   })
 
   it('asks the milestones of the gender only, with the vitals form labels', () => {

@@ -9,7 +9,7 @@ import type { ChildVitalsFields, PubertyFields, VitalsChildVitals, VitalsPuberty
  */
 
 /** Child vitals are offered for patients younger than this (years, at the visit). */
-export const CHILD_VITALS_MAX_AGE = 18
+export const CHILD_VITALS_MAX_AGE = 19
 /** The puberty assessment is offered from this age (years, at the visit) up to `CHILD_VITALS_MAX_AGE`. */
 export const PUBERTY_MIN_AGE = 8
 

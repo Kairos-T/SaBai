@@ -11,13 +11,13 @@ import { REGISTRATION_REMARKS_MAX_LENGTH } from '~/utils/registrationRemarks'
 
 /**
  * The registration details of "Edit Patient Details" (kept on the patient's
- * earliest visit): remarks for everyone, and for a patient under 18 scoliosis,
+ * earliest visit): remarks for everyone, and for a patient aged 18 or under scoliosis,
  * pallor and the puberty milestones of their gender with the age they began.
  */
 const model = defineModel<PatientRegistrationValues>({ required: true })
 const props = defineProps<{
   gender: string
-  under18: boolean
+  pediatric: boolean
   errors?: Partial<Record<RegistrationAgeKey, string>>
 }>()
 
@@ -45,7 +45,7 @@ const signLabelIds = Object.fromEntries(
       />
     </FormField>
 
-    <template v-if="props.under18">
+    <template v-if="props.pediatric">
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div class="flex min-w-0 flex-col gap-1.5">
           <span :id="pallorLabelId" class="text-xs font-semibold touch:text-sm">Pallor present?</span>
