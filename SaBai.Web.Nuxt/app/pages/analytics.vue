@@ -7,6 +7,7 @@ const compareMode = ref<CompareMode>('previous')
 const compareFrom = ref('')
 const age = ref<AgeGroup>('All')
 const metric = ref<MetricKey>('patientsSeen')
+const selectedDay = ref(lastDays(1).to)
 const valid = computed(() => rangeError(range.value.from, range.value.to) === null)
 
 const { data, isLoading, isError, error, isFetching } = useDailyAnalytics(range, valid, age)
@@ -26,6 +27,24 @@ const comparedData = computed(() => {
 const comparedIngredients = computed(() => {
   const d = comparedMedications.data.value
   return comparing.value && d && d.from === comparison.value!.from && d.to === comparison.value!.to && d.age === age.value ? d.ingredients : null
+})
+// Query one day for gender counts; the main summaries remain range totals.
+const dayRange = computed(() => ({ from: selectedDay.value, to: selectedDay.value }))
+const selectedExists = computed(() => !!data.value?.days.some(d => d.date === selectedDay.value))
+const selectedStats = useDailyAnalytics(dayRange, () => valid.value && selectedExists.value, age)
+const selectedGenders = computed(() => {
+  const d = selectedStats.data.value
+  return d?.from === selectedDay.value && d.to === selectedDay.value && d.age === age.value ? d.genders : null
+})
+const comparedDay = computed(() => {
+  const index = data.value?.days.findIndex(d => d.date === selectedDay.value) ?? -1
+  return comparedData.value?.days[index]?.date ?? ''
+})
+const comparedDayRange = computed(() => ({ from: comparedDay.value, to: comparedDay.value }))
+const comparedDayStats = useDailyAnalytics(comparedDayRange, () => comparing.value && !!comparedDay.value, age)
+const comparedGenders = computed(() => {
+  const d = comparedDayStats.data.value
+  return comparing.value && comparedDay.value && d?.from === comparedDay.value && d.to === comparedDay.value && d.age === age.value ? d.genders : null
 })
 const comparedLabel = computed(() => (comparison.value ? rangeLabel(comparison.value) : undefined))
 </script>
@@ -57,8 +76,17 @@ const comparedLabel = computed(() => (comparison.value ? rangeLabel(comparison.v
         {{ age === 'Under18' ? 'Under 18' : 'Aged 18 and over' }} only, by age on the day of each record. Stock covers all ages.
       </p>
       <SummaryTiles v-model:metric="metric" :totals="data.totals" :compared="comparedData?.totals" />
-      <DailyBarChart v-model:metric="metric" :days="data.days" :compared="comparedData?.days" :compared-label="comparedLabel" />
-      <GenderBreakdown :genders="data.genders" :compared="comparedData?.genders" />
+      <DailyBarChart v-model:metric="metric" v-model:selected-day="selectedDay" :days="data.days" :compared="comparedData?.days" :compared-label="comparedLabel" />
+      <GenderBreakdown
+        v-if="selectedGenders"
+        :genders="selectedGenders"
+        :compared="comparedGenders || undefined"
+        :day="selectedDay"
+        :compared-day="comparedGenders ? comparedDay : undefined"
+      />
+      <StateMessage v-else-if="selectedStats.isError.value" kind="error" :message="describeLoadError(selectedStats.error.value, 'Couldn’t load the gender counts for this day.')" />
+      <StateMessage v-else kind="loading" message="Loading gender counts for the selected day…" />
+      <StateMessage v-if="comparing && comparedDay && comparedDayStats.isError.value" kind="error" :message="describeLoadError(comparedDayStats.error.value, 'Couldn’t load the comparison day’s gender counts.')" />
       <DiagnosisBreakdown :categories="data.diagnosisCategories" :compared="comparedData?.diagnosisCategories" />
       <StateMessage
         v-if="medications.isError.value && !medications.data.value"

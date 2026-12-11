@@ -29,10 +29,14 @@ const fmt = (n: number) => n.toLocaleString('en-GB')
 const longest = computed(() => Math.max(1, ...props.days.map(d => fmt(d[metric.value]).length)))
 const showValues = computed(() => slot.value >= longest.value * DIGIT_WIDTH + VALUE_PADDING)
 
-// One day's exact figures are always readable under the chart: the latest day, or the bar last tapped or hovered.
-const picked = ref<number | null>(null)
-const shown = computed(() => pairs.value[Math.min(picked.value ?? pairs.value.length - 1, pairs.value.length - 1)] ?? null)
-watch(() => props.days.map(d => d.date).join(), () => (picked.value = null))
+// Share the selected calendar day with the accompanying daily statistics.
+const selectedDay = defineModel<string>('selectedDay', { default: '' })
+const shown = computed(() => pairs.value.find(p => p.day.date === selectedDay.value) ?? null)
+watch(() => props.days.map(d => d.date).join(), () => {
+  if (props.days.some(d => d.date === selectedDay.value)) return
+  const today = lastDays(1).to
+  selectedDay.value = props.days.find(d => d.date === today)?.date ?? props.days.at(-1)?.date ?? ''
+}, { immediate: true })
 const labelEvery = computed(() => Math.max(1, Math.ceil(DAY_FITS_AT / slot.value)))
 const showDay = (i: number) => i % labelEvery.value === 0
 
@@ -69,25 +73,27 @@ function title(p: { day: DayStats, before: DayStats | null }) {
       <span class="inline-flex items-center gap-1.5"><span class="size-2.5 shrink-0 bg-chrome" />Selected days</span>
       <span class="inline-flex items-center gap-1.5"><span class="size-2.5 shrink-0 bg-chrome/30" />{{ props.comparedLabel ?? 'Compared days' }}</span>
     </p>
-    <!-- The table below has the same numbers, so the bars are hidden from screen readers. -->
-    <div ref="plot" aria-hidden="true" class="flex h-56 items-end border-b border-band-border" data-chart-plot>
-      <div
-        v-for="(p, i) in pairs"
+    <!-- Each bar selects the day used by the accompanying statistics. -->
+    <div ref="plot" role="group" aria-label="Select a day" class="flex h-56 items-end border-b border-band-border" data-chart-plot>
+      <button
+        v-for="p in pairs"
         :key="p.day.date"
+        type="button"
+        :aria-label="title(p)"
+        :aria-pressed="selectedDay === p.day.date"
         :title="title(p)"
-        class="flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-end px-px sm:px-1.5 lg:px-3"
+        class="flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-end px-px text-left focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 sm:px-1.5 lg:px-3"
         :class="shown === p && 'bg-accent'"
-        @click="picked = i"
-        @mouseenter="picked = i"
+        @click="selectedDay = p.day.date"
       >
         <span class="mb-1 block h-4 text-center text-xs leading-4 whitespace-nowrap tabular-nums text-muted-foreground">
           {{ showValues ? fmt(p.day[metric]) : '' }}
         </span>
-        <div class="flex h-[80%] items-end gap-px">
-          <div v-if="p.before" class="min-w-0 flex-1 bg-chrome/30" :style="{ height: `${barPercent(p.before[metric], max)}%` }" />
-          <div class="min-w-0 flex-1 bg-chrome" :style="{ height: `${barPercent(p.day[metric], max)}%` }" />
-        </div>
-      </div>
+        <span aria-hidden="true" class="flex h-[80%] items-end gap-px">
+          <span v-if="p.before" class="min-w-0 flex-1 bg-chrome/30" :style="{ height: `${barPercent(p.before[metric], max)}%` }" />
+          <span class="min-w-0 flex-1 bg-chrome" :style="{ height: `${barPercent(p.day[metric], max)}%` }" />
+        </span>
+      </button>
     </div>
     <div aria-hidden="true" class="mt-1 flex">
       <span
