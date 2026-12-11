@@ -8,14 +8,16 @@ namespace SaBai.API.Endpoints.Patients;
 /// (optional) → pharmacy (optional). Lets staff see a patient's journey at a
 /// glance without loading each station's record.
 /// </summary>
-/// <param name="Vitals">Vitals have been recorded.</param>
+/// <param name="Vitals">Vitals have been recorded: the visit's vitals hold at least one measurement. Registering a
+/// child with child-health or puberty answers opens an empty vitals record to hang them on; that alone is not vitals
+/// taken, so the patient stays in the vitals queue.</param>
 /// <param name="Vision">An eyesight record exists.</param>
 /// <param name="Consult">At least one consult has been recorded.</param>
 /// <param name="Dental">A dental consult has been recorded.</param>
 /// <param name="DentalReferred">A consult referred the patient to dental.</param>
 /// <param name="PharmacyOrders">Medication orders from this visit's consults, excluding cancelled ones.</param>
 /// <param name="PharmacyPending">Orders still waiting to be dispensed.</param>
-/// <param name="VitalsAt">When vitals were first recorded (null if unknown).</param>
+/// <param name="VitalsAt">When the vitals record was first saved (null if unknown or no measurement yet).</param>
 /// <param name="VisionAt">When the eyesight record was first saved (null if unknown).</param>
 /// <param name="ConsultAt">When the first consult was recorded.</param>
 /// <param name="DentalAt">When the dental consult was first saved (null if unknown).</param>
@@ -54,7 +56,7 @@ public sealed record VisitJourney(
         false
     );
 
-    /// <summary>Loads the journey of each visit in <paramref name="visitIds"/>, in one query.</summary>
+    /// <summary>Loads the journey of each visit in <paramref name="visitIds"/>, in two queries (the visits, then their measured vitals).</summary>
     public static async Task<Dictionary<Guid, VisitJourney>> ForVisitsAsync(
         IQueryable<Visit> visits,
         IReadOnlyCollection<Guid> visitIds,
@@ -73,7 +75,7 @@ public sealed record VisitJourney(
             {
                 x.Id,
                 Journey = new VisitJourney(
-                    x.Vitals != null,
+                    false, // Set below from the measured vitals.
                     x.Eyesight != null,
                     x.Consults.Any(),
                     x.DentalConsult != null,
@@ -84,7 +86,7 @@ public sealed record VisitJourney(
                     x.Consults.SelectMany(c => c.Orders)
                         .Count(o => o.Status != OrderStatus.Cancelled),
                     x.Consults.SelectMany(c => c.Orders).Count(o => o.Status == OrderStatus.Pending),
-                    x.Vitals != null ? x.Vitals.RecordedAt : null,
+                    null, // Likewise.
                     x.Eyesight != null ? x.Eyesight.RecordedAt : null,
                     x.Consults.Min(c => (DateTimeOffset?)c.Date),
                     x.DentalConsult != null ? x.DentalConsult.RecordedAt : null,
@@ -94,6 +96,20 @@ public sealed record VisitJourney(
             })
             .ToListAsync(ct);
 
-        return rows.ToDictionary(x => x.Id, x => x.Journey);
+        // Only a record with a measurement is vitals taken (see Vitals.HasMeasurement).
+        var measured = await visits
+            .AsNoTracking()
+            .Where(x => visitIds.Contains(x.Id) && x.Vitals != null)
+            .Select(x => x.Vitals!)
+            .Where(Domain.Vitals.HasMeasurement)
+            .Select(x => new { x.VisitId, x.RecordedAt })
+            .ToDictionaryAsync(x => x.VisitId, x => x.RecordedAt, ct);
+
+        return rows.ToDictionary(
+            x => x.Id,
+            x => measured.TryGetValue(x.Id, out var vitalsAt)
+                ? x.Journey with { Vitals = true, VitalsAt = vitalsAt }
+                : x.Journey
+        );
     }
 }
