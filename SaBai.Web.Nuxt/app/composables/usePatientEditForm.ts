@@ -1,3 +1,4 @@
+import { gradedScreeningsForDob } from '~/utils/gradedScreenings'
 import { useQueryClient } from '@tanstack/vue-query'
 import { toast } from 'vue-sonner'
 import type { PatientDetail } from '~/composables/usePatientData'
@@ -56,7 +57,8 @@ export function usePatientEditForm(
   const saved = ref(initial.registration)
   const errors = ref<Partial<Record<keyof PatientFormValues, string>>>({})
   const pediatric = computed(() => isPediatric(form.value.dateOfBirth))
-  const registrationFormErrors = computed(() => registrationErrors(form.value.registration, form.value.gender, pediatric.value))
+  const screenings = computed(() => gradedScreeningsForDob(form.value.dateOfBirth, form.value.gender))
+  const registrationFormErrors = computed(() => registrationErrors(form.value.registration, form.value.gender, screenings.value.puberty))
   const newPhoto = ref<string | null>(null)
   const isDirty = computed(() => JSON.stringify(form.value) !== baseline.value || !!newPhoto.value)
 
@@ -93,7 +95,7 @@ export function usePatientEditForm(
 
     const id = patient().id
     const values = form.value
-    const registration = registrationChanges(values.registration, saved.value, values.gender, pediatric.value)
+    const registration = registrationChanges(values.registration, saved.value, values.gender, pediatric.value, screenings.value)
     let outcome
     try {
       outcome = await mutateAsync({
@@ -160,5 +162,5 @@ export function usePatientEditForm(
     errors.value = {}
   }
 
-  return { form, draft, errors, registrationFormErrors, pediatric, newPhoto, isDirty, isSaving: isPending, submit, reset }
+  return { form, draft, errors, registrationFormErrors, pediatric, screenings, newPhoto, isDirty, isSaving: isPending, submit, reset }
 }

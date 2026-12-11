@@ -15,6 +15,7 @@ export type PatientForm = {
 </script>
 
 <script setup lang="ts">
+import { gradedScreeningsForDob } from '~/utils/gradedScreenings'
 import { ref } from 'vue'
 import { useForm, FormProvider } from '~/classic/lib/form'
 import toast from '~/classic/lib/toast'
@@ -172,6 +173,7 @@ const register = async (data: PatientForm) => {
   const childPatch = toRegistrationPatch(data, blankRegistrationFormValues(), {
     gender: data.gender,
     pediatric: isPediatricDob(data.dateOfBirth),
+    screenings: gradedScreeningsForDob(data.dateOfBirth, data.gender),
   })
   delete childPatch.registrationRemarks
   const hasCorrections = Object.keys(corrections).length > 0

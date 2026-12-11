@@ -1,3 +1,4 @@
+import type { GradedScreenings } from './gradedScreenings'
 import type { SaBaiAPIEndpointsPatientsUpdatePatchRequest } from '@sabai/sdk/types'
 import { PUBERTY_MAX_ONSET_AGE, PUBERTY_SIGNS, toYesNo, yesNo, CHILD_VITALS_MAX_AGE } from './childVitals'
 import { calculateAge } from './patient'
@@ -87,7 +88,7 @@ export function normalizeRegistration(values: Partial<PatientRegistrationValues>
 export function isPediatric(dateOfBirth: string, asOf: Date | string = new Date()): boolean {
   if (!dateOfBirth)
     return false
-  const born = new Date(dateOfBirth)
+  const born = new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) ? `${dateOfBirth}T00:00:00` : dateOfBirth)
   if (Number.isNaN(born.getTime()))
     return false
   return calculateAge(born, asOf) < CHILD_VITALS_MAX_AGE
@@ -137,17 +138,18 @@ export function registrationChanges(
   saved: PatientRegistrationValues,
   gender: string,
   pediatric: boolean,
+  screenings: GradedScreenings,
 ): RegistrationFields | undefined {
   const out: RegistrationFields = {}
   if (values.registrationRemarks.trim() !== saved.registrationRemarks.trim())
     out.registrationRemarks = normalizeRegistrationRemarks(values.registrationRemarks) ?? ''
 
   if (pediatric) {
-    if (values.scoliosis.trim() !== saved.scoliosis.trim())
+    if (screenings.scoliosis && values.scoliosis.trim() !== saved.scoliosis.trim())
       out.scoliosis = values.scoliosis.trim()
-    if (values.pallor !== saved.pallor && values.pallor !== '')
+    if (screenings.pallor && values.pallor !== saved.pallor && values.pallor !== '')
       out.pallor = toYesNo(values.pallor)
-    for (const { sign } of registrationPubertySigns(gender)) {
+    for (const { sign } of screenings.puberty ? registrationPubertySigns(gender) : []) {
       const ageKey = `${sign}Age` as const
       const flag = values[sign]
       const age = values[ageKey].trim()

@@ -1,3 +1,4 @@
+import type { GradedScreenings } from '~/utils/gradedScreenings';
 import type {
   SaBaiAPIEndpointsPatientsGetResponse,
   SaBaiAPIEndpointsPatientsUpdatePatchRequest,
@@ -74,7 +75,7 @@ type Patch = SaBaiAPIEndpointsPatientsUpdatePatchRequest;
 export function toRegistrationPatch(
   values: RegistrationFormValues,
   initial: RegistrationFormValues,
-  { gender, pediatric }: { gender: Gender; pediatric: boolean },
+  { gender, pediatric, screenings }: { gender: Gender; pediatric: boolean; screenings: GradedScreenings },
 ): Patch {
   const patch: Patch = {};
   if (
@@ -85,13 +86,13 @@ export function toRegistrationPatch(
   }
   if (!pediatric) return patch;
 
-  if (values.scoliosis !== initial.scoliosis && values.scoliosis) {
+  if (screenings.scoliosis && values.scoliosis !== initial.scoliosis && values.scoliosis) {
     patch.scoliosis = values.scoliosis;
   }
-  if (values.pallor !== initial.pallor && values.pallor !== null) {
+  if (screenings.pallor && values.pallor !== initial.pallor && values.pallor !== null) {
     patch.pallor = values.pallor;
   }
-  for (const { flag, age } of PUBERTY_ITEMS_BY_GENDER[gender]) {
+  for (const { flag, age } of screenings.puberty ? PUBERTY_ITEMS_BY_GENDER[gender] : []) {
     if (values[flag] === initial[flag] && values[age] === initial[age])
       continue;
     if (values[flag] === null) continue;

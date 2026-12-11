@@ -9,6 +9,8 @@ import {
   registrationValues,
 } from '~/utils/patientRegistration'
 
+const allScreenings = { pallor: true, scoliosis: true, puberty: true }
+
 const asOf = new Date('2026-12-08T00:00:00Z')
 
 describe('registrationValues', () => {
@@ -64,30 +66,30 @@ describe('registrationChanges', () => {
   const saved = registrationValues({ registrationRemarks: 'old', scoliosis: 'None', pallor: false })
 
   it('sends nothing when nothing changed', () => {
-    expect(registrationChanges({ ...saved }, saved, 'male', true)).toBeUndefined()
-    expect(registrationChanges({ ...saved, registrationRemarks: ' old ' }, saved, 'male', true)).toBeUndefined()
+    expect(registrationChanges({ ...saved }, saved, 'male', true, allScreenings)).toBeUndefined()
+    expect(registrationChanges({ ...saved, registrationRemarks: ' old ' }, saved, 'male', true, allScreenings)).toBeUndefined()
   })
 
   it('sends only what changed; blank text clears', () => {
-    expect(registrationChanges({ ...saved, registrationRemarks: ' new ' }, saved, 'male', true)).toEqual({ registrationRemarks: 'new' })
-    expect(registrationChanges({ ...saved, registrationRemarks: '' }, saved, 'male', true)).toEqual({ registrationRemarks: '' })
-    expect(registrationChanges({ ...saved, scoliosis: 'Mild', pallor: 'true' }, saved, 'male', true)).toEqual({ scoliosis: 'Mild', pallor: true })
+    expect(registrationChanges({ ...saved, registrationRemarks: ' new ' }, saved, 'male', true, allScreenings)).toEqual({ registrationRemarks: 'new' })
+    expect(registrationChanges({ ...saved, registrationRemarks: '' }, saved, 'male', true, allScreenings)).toEqual({ registrationRemarks: '' })
+    expect(registrationChanges({ ...saved, scoliosis: 'Mild', pallor: 'true' }, saved, 'male', true, allScreenings)).toEqual({ scoliosis: 'Mild', pallor: true })
   })
 
   it('sends an age with its milestone only while it is yes, for the patient\'s gender only', () => {
     const values = { ...saved, voiceChange: 'true', voiceChangeAge: '13', pubarche: 'false', pubarcheAge: '9', menarche: 'true', menarcheAge: '12' }
-    expect(registrationChanges(values, saved, 'male', true)).toEqual({ voiceChange: true, voiceChangeAge: 13, pubarche: false })
-    expect(registrationChanges(values, saved, 'female', true)).toEqual({ menarche: true, menarcheAge: 12 })
+    expect(registrationChanges(values, saved, 'male', true, allScreenings)).toEqual({ voiceChange: true, voiceChangeAge: 13, pubarche: false })
+    expect(registrationChanges(values, saved, 'female', true, allScreenings)).toEqual({ menarche: true, menarcheAge: 12 })
   })
 
   it('leaves scoliosis, pallor and puberty out for an adult, but keeps the remarks', () => {
     const values = { ...saved, registrationRemarks: 'x', scoliosis: 'Mild', pallor: 'true', voiceChange: 'true' }
-    expect(registrationChanges(values, saved, 'male', false)).toEqual({ registrationRemarks: 'x' })
+    expect(registrationChanges(values, saved, 'male', false, allScreenings)).toEqual({ registrationRemarks: 'x' })
   })
 
   it('a patient cached without the fields does not get blanks written over real answers', () => {
     // The form was loaded from a record that lacked the fields, and nothing was typed.
     const loaded = registrationValues({})
-    expect(registrationChanges({ ...loaded }, loaded, 'female', true)).toBeUndefined()
+    expect(registrationChanges({ ...loaded }, loaded, 'female', true, allScreenings)).toBeUndefined()
   })
 })
