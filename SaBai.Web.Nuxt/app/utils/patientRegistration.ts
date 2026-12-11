@@ -88,7 +88,7 @@ export function normalizeRegistration(values: Partial<PatientRegistrationValues>
 export function isPediatric(dateOfBirth: string, asOf: Date | string = new Date()): boolean {
   if (!dateOfBirth)
     return false
-  const born = new Date(dateOfBirth)
+  const born = new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) ? `${dateOfBirth}T00:00:00` : dateOfBirth)
   if (Number.isNaN(born.getTime()))
     return false
   return calculateAge(born, asOf) < CHILD_VITALS_MAX_AGE

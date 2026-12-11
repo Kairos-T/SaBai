@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { gradedScreenings, gradedScreeningsForDob } from '~/utils/gradedScreenings'
-import { blankRegistration, registrationChanges } from '~/utils/patientRegistration'
+import { blankRegistration, isPediatric, registrationChanges } from '~/utils/patientRegistration'
 import { blankRegistrationFormValues, toRegistrationPatch } from '~/classic/lib/mappers/patient.mapper'
 
 afterEach(() => vi.useRealTimers())
@@ -37,9 +37,11 @@ describe('registration graded screening schedule', () => {
     vi.setSystemTime(new Date('2026-12-11T23:30:00'))
     expect(gradedScreeningsForDob('2013-12-12', 'female').puberty).toBe(false)
     expect(gradedScreeningsForDob('2007-12-12', 'male').puberty).toBe(true)
+    expect(isPediatric('2007-12-12')).toBe(true)
     vi.setSystemTime(new Date('2026-12-12T00:00:00'))
     expect(gradedScreeningsForDob('2013-12-12', 'female').puberty).toBe(true)
     expect(gradedScreeningsForDob('2007-12-12', 'male').puberty).toBe(false)
+    expect(isPediatric('2007-12-12')).toBe(false)
   })
 
   it('omits disabled draft changes and keeps existing answers untouched in Nuxt edits', () => {
