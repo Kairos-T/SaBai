@@ -9,7 +9,7 @@ describe('registration graded screening schedule', () => {
   it.each(['male', 'female'])('matches every age boundary for %s', gender => {
     for (let age = 0; age <= 20; age++) {
       expect(gradedScreenings(age, gender), `age ${age}, grade ${age - 6}`).toEqual({
-        pallor: (gender === 'female' ? [4, 5, 7, 8, 11, 12, 13, 14, 15, 16] : [4, 5, 7, 8, 11, 12]).includes(age),
+        pallor: (gender === 'female' ? [5, 6, 7, 8, 11, 12, 13, 14, 15, 16] : [5, 6, 7, 8, 11, 12]).includes(age),
         scoliosis: age >= 13 && age <= 16,
         puberty: age >= 13 && age <= 18,
       })
