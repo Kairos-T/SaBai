@@ -3,6 +3,8 @@ import type { SaBaiAPIEndpointsAnalyticsDailyGetGenderStats as GenderStats } fro
 
 const props = defineProps<{
   genders: GenderStats
+  day?: string
+  comparedDay?: string
   /** The compared days' split, when a comparison is on and loaded. */
   compared?: GenderStats | null
 }>()
@@ -17,8 +19,8 @@ const percent = (n: number) => (sum.value > 0 ? `${Math.round((n / sum.value) * 
 </script>
 
 <template>
-  <AppPanel title="Patients seen by gender" flush>
-    <StateMessage v-if="sum === 0" message="No patients seen on these days." />
+  <AppPanel title="Patients seen by gender" :description="props.day ? `${longDayLabel(props.day)}${props.comparedDay ? ` · Compared with ${longDayLabel(props.comparedDay)}` : ''}` : undefined" flush>
+    <StateMessage v-if="sum === 0" :message="props.day ? 'No patients seen on this day.' : 'No patients seen on these days.'" />
     <ul v-else class="divide-y divide-border">
       <li v-for="r in rows" :key="r.key" class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2 sm:grid-cols-[11rem_minmax(0,1fr)_auto]">
         <span class="min-w-0 text-xs font-semibold touch:text-sm">{{ r.label }}</span>
