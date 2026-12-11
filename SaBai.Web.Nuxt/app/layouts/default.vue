@@ -114,7 +114,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <!-- The app bar, connection warning, and PWA update banner stay on screen together while the page scrolls. -->
       <div ref="header" class="sticky top-0 z-30">
         <header
-          class="flex items-center gap-2 bg-chrome px-2 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] text-chrome-foreground shadow-sm"
+          class="flex items-center gap-1 bg-chrome px-2 sm:gap-2 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))] text-chrome-foreground shadow-sm"
           :class="showOffline && 'border-b border-black/10'"
           :style="offlineChromeStyle"
           :data-offline="showOffline || undefined"
@@ -125,11 +125,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           />
           <div class="min-w-0 flex-1">
             <SearchTrigger class="max-sm:hidden" @open="showSearch = true" />
-            <p class="truncate text-base font-semibold text-chrome-foreground sm:hidden" aria-hidden="true">
+            <!-- Too narrow to read on small phones, where the bar's buttons need the room. -->
+            <p class="truncate text-base font-semibold text-chrome-foreground max-[420px]:hidden sm:hidden" aria-hidden="true">
               {{ sectionName }}
             </p>
           </div>
-          <div class="md:hidden">
+          <div class="flex min-w-0 md:hidden">
             <VillageSelector tone="chrome" compact />
           </div>
           <Button
