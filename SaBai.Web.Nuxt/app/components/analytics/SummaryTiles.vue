@@ -10,7 +10,7 @@ const props = defineProps<{
 <template>
   <!-- The page's key figures, in the app's one key-figure look (StatTile). -->
   <ul aria-label="Totals for the selected days" class="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
-    <li v-for="key in SUMMARY_KEYS" :key="key" class="relative flex min-w-0 flex-col gap-0.5 border border-border bg-card px-3 py-2" :title="metricInfo(key).hint">
+    <li v-for="key in SUMMARY_KEYS" :key="key" class="relative flex min-w-0 flex-col gap-0.5 border border-band-border px-3 py-2" :class="metric === key ? 'bg-chrome text-white [&_.text-muted-foreground]:text-white/80 [&_.text-foreground]:text-white' : 'bg-card text-chrome hover:bg-accent'" :title="metricInfo(key).hint">
       <StatTile
         :label="metricInfo(key).label"
         :value="props.totals[key].toLocaleString('en-GB')"
@@ -18,7 +18,7 @@ const props = defineProps<{
       />
       <button
         type="button"
-        class="absolute inset-0 cursor-pointer border border-transparent hover:bg-primary/5 aria-pressed:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        class="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         :aria-label="`Chart ${metricInfo(key).label}`"
         :aria-pressed="metric === key"
         @click="metric = key"
