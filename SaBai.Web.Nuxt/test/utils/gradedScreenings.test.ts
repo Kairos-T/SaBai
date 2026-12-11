@@ -32,6 +32,16 @@ describe('registration graded screening schedule', () => {
     expect(gradedScreeningsForDob('2007-12-11', 'female').puberty).toBe(false)
   })
 
+  it('changes eligibility on the local birthday, not the UTC date', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-11T23:30:00'))
+    expect(gradedScreeningsForDob('2013-12-12', 'female').puberty).toBe(false)
+    expect(gradedScreeningsForDob('2007-12-12', 'male').puberty).toBe(true)
+    vi.setSystemTime(new Date('2026-12-12T00:00:00'))
+    expect(gradedScreeningsForDob('2013-12-12', 'female').puberty).toBe(true)
+    expect(gradedScreeningsForDob('2007-12-12', 'male').puberty).toBe(false)
+  })
+
   it('omits disabled draft changes and keeps existing answers untouched in Nuxt edits', () => {
     const saved = { ...blankRegistration(), pallor: 'true', scoliosis: 'Historical', menarche: 'true', menarcheAge: '12' }
     const values = { ...saved, pallor: 'false', scoliosis: 'Changed', menarcheAge: '999', registrationRemarks: 'Updated' }

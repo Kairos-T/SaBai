@@ -21,6 +21,6 @@ export function gradedScreenings(age: number | null, gender: string): GradedScre
 }
 
 export function gradedScreeningsForDob(dateOfBirth: string | undefined, gender: string): GradedScreenings {
-  const born = dateOfBirth ? new Date(dateOfBirth) : null
+  const born = dateOfBirth ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) ? `${dateOfBirth}T00:00:00` : dateOfBirth) : null
   return gradedScreenings(born && Number.isFinite(born.getTime()) ? calculateAge(born) : null, gender)
 }

@@ -65,7 +65,7 @@ const createPubertyMutation = useOfflineMutation(createPuberty)
 const age = computed(() => {
   if (!form.value.dateOfBirth)
     return null
-  const born = new Date(form.value.dateOfBirth)
+  const born = new Date(`${form.value.dateOfBirth}T00:00:00`)
   return Number.isNaN(born.getTime()) ? null : calculateAge(born)
 })
 const screenings = computed(() => gradedScreenings(age.value, form.value.gender))
