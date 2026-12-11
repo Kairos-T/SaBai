@@ -12,10 +12,10 @@ import {
   pubertyErrors,
   pubertyFields,
   showChildVitals,
-  showPuberty,
   type ChildVitalsValues,
   type PubertyValues,
 } from '~/utils/childVitals'
+import { gradedScreenings } from '~/utils/gradedScreenings'
 import { Button } from '@/components/ui/button'
 
 /**
@@ -68,10 +68,11 @@ const age = computed(() => {
   const born = new Date(form.value.dateOfBirth)
   return Number.isNaN(born.getTime()) ? null : calculateAge(born)
 })
+const screenings = computed(() => gradedScreenings(age.value, form.value.gender))
 const showChildPanel = computed(() => age.value !== null && showChildVitals(age.value))
 // Puberty asks the signs of the patient's gender, so it waits for one.
 const pubertyGender = computed(() => (form.value.gender === 'male' || form.value.gender === 'female') ? form.value.gender : null)
-const showPubertyPanel = computed(() => age.value !== null && showPuberty(age.value) && pubertyGender.value !== null)
+const showPubertyPanel = computed(() => screenings.value.puberty && pubertyGender.value !== null)
 const pubertyFormErrors = computed(() => (showPubertyPanel.value ? pubertyErrors(form.value.puberty) : {}))
 const isSubmitting = ref(false)
 const isSaving = computed(() => isSubmitting.value || isRegistering.value)
@@ -109,7 +110,12 @@ async function submit() {
   }
 
   // Only what is shown for the patient's age (and gender) is saved; a child with nothing answered gets no vitals record.
-  const childAnswers = showChildPanel.value && !isBlank(values.child) ? childVitalsFields(values.child) : null
+  const eligibleChild = {
+    ...values.child,
+    pallor: screenings.value.pallor ? values.child.pallor : '',
+    scoliosis: screenings.value.scoliosis ? values.child.scoliosis : '',
+  }
+  const childAnswers = showChildPanel.value && !isBlank(eligibleChild) ? childVitalsFields(eligibleChild) : null
   const pubertyAnswers = showPubertyPanel.value && !isBlank(values.puberty) ? pubertyFields(values.puberty) : null
 
   isSubmitting.value = true
@@ -239,10 +245,13 @@ useKeyShortcut('Escape', () => emit('match'), { enabled: () => !isSaving.value }
           <RegistrationRemarksField v-model="form.registrationRemarks" :disabled="isSaving" />
         </div>
         <FormSection v-if="showChildPanel" title="Child health assessment" hint="Examination findings for children aged 18 or under.">
-          <ChildAssessmentFields v-model="form.child" />
+          <ChildAssessmentFields v-model="form.child" :screenings="screenings" />
         </FormSection>
-        <FormSection v-if="showPubertyPanel && pubertyGender" title="Puberty" hint="Signs of puberty seen so far, and the age they started.">
-          <PubertyAssessmentFields v-model="form.puberty" :gender="pubertyGender" :errors="pubertyFormErrors" />
+        <FormSection v-if="showChildPanel && pubertyGender" title="Puberty" hint="Signs of puberty seen so far, and the age they started.">
+          <fieldset :disabled="!screenings.puberty" :class="!screenings.puberty && 'opacity-50'">
+            <p v-if="!screenings.puberty" class="mb-2 text-xs text-muted-foreground">Puberty screening is for ages 13–18.</p>
+            <PubertyAssessmentFields v-model="form.puberty" :gender="pubertyGender" :errors="pubertyFormErrors" />
+          </fieldset>
         </FormSection>
       </div>
       <SaveBar>

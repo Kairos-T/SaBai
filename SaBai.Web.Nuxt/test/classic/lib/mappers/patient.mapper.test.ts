@@ -55,7 +55,7 @@ describe("toRegistrationPatch", () => {
     expect(
       toRegistrationPatch(initial, initial, {
         gender: "male",
-        pediatric: true,
+        pediatric: true, screenings: { pallor: true, scoliosis: true, puberty: true },
       }),
     ).toEqual({});
   });
@@ -65,7 +65,7 @@ describe("toRegistrationPatch", () => {
     expect(
       toRegistrationPatch(values, initial, {
         gender: "male",
-        pediatric: false,
+        pediatric: false, screenings: { pallor: false, scoliosis: false, puberty: false },
       }),
     ).toEqual({ registrationRemarks: "x" });
   });
@@ -73,7 +73,7 @@ describe("toRegistrationPatch", () => {
   it("keeps an unchanged free-text scoliosis out of the patch", () => {
     const values = { ...initial, pallor: false };
     expect(
-      toRegistrationPatch(values, initial, { gender: "male", pediatric: true }),
+      toRegistrationPatch(values, initial, { gender: "male", pediatric: true, screenings: { pallor: true, scoliosis: true, puberty: true } }),
     ).toEqual({ pallor: false });
   });
 
@@ -86,7 +86,7 @@ describe("toRegistrationPatch", () => {
       menarcheAge: "11",
     };
     expect(
-      toRegistrationPatch(values, initial, { gender: "male", pediatric: true }),
+      toRegistrationPatch(values, initial, { gender: "male", pediatric: true, screenings: { pallor: true, scoliosis: true, puberty: true } }),
     ).toEqual({ voiceChange: true, voiceChangeAge: 10 });
   });
 });

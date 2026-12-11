@@ -12,7 +12,7 @@ const props = defineProps<{ patient: PatientDetail }>()
 const emit = defineEmits<{ close: [] }>()
 
 const formEl = ref<HTMLFormElement>()
-const { form, draft, errors, registrationFormErrors, pediatric, newPhoto, isSaving, submit } = usePatientEditForm(() => props.patient, formEl)
+const { form, draft, errors, registrationFormErrors, pediatric, screenings, newPhoto, isSaving, submit } = usePatientEditForm(() => props.patient, formEl)
 
 async function save() {
   if (await submit())
@@ -29,7 +29,7 @@ useSaveShortcut(save)
       <DraftNotice :restored-at="draft.restoredAt.value" class="mb-0" @discard="form = draft.discard()" />
       <PatientFields :model-value="form" :errors="errors" />
       <AppPanel title="Registration details">
-        <PatientRegistrationFields v-model="form.registration" :gender="form.gender" :pediatric="pediatric" :errors="registrationFormErrors" />
+        <PatientRegistrationFields v-model="form.registration" :gender="form.gender" :pediatric="pediatric" :screenings="screenings" :errors="registrationFormErrors" />
       </AppPanel>
       <AppPanel title="Profile photo & face">
         <p class="mb-3 text-xs text-muted-foreground touch:text-sm">
