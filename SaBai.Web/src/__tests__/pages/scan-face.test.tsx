@@ -151,7 +151,7 @@ async function fillValidRegistrationForm(
   await user.type(container.querySelector('input[name="name"]')!, "Valid name");
   await user.type(
     container.querySelector('input[name="identificationNumber"]')!,
-    "Valid id",
+    "00100123456",
   );
   await user.type(
     container.querySelector('input[name="contactNo"]')!,

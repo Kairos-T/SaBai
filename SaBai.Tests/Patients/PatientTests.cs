@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using SaBai.API.Domain;
 using SaBai.Tests.Support;
 using LatestVisitResponse = SaBai.API.Endpoints.Patients.WithLatestVisit.Get.Response;
@@ -12,6 +13,31 @@ namespace SaBai.Tests.Patients;
 [ClassDataSource<AppFixture>(Shared = SharedType.PerTestSession)]
 public sealed class PatientTests(AppFixture fixture)
 {
+    [Test]
+    public async Task IdentificationNumber_RejectsNonDigitsAndPreservesLeadingZeros()
+    {
+        var client = fixture.CreateApiClient();
+        await client.LoginAsync();
+        var village = await ClinicSamples.CreateVillageAsync(client, ClinicSamples.Code());
+        foreach (var invalid in new[] { "NA", "NIL", "123A", "123-45" })
+        {
+            var rejected = await client.PostAsJsonAsync("/patients", new {
+                name = "ID validation", identificationNumber = invalid, gender = Gender.Female,
+                dateOfBirth = new DateTimeOffset(1990, 1, 1, 0, 0, 0, TimeSpan.Zero),
+                drugAllergy = "None", villageCodeId = village.Id,
+            }, ApiJson.Options);
+            await Assert.That(rejected.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        }
+        var patient = await ClinicSamples.RegisterAsync(client, village.Id, "Optional ID");
+        var invalidPatch = await client.PatchAsJsonAsync($"/patients/{patient.Id}", new { identificationNumber = "NIL" }, ApiJson.Options);
+        await Assert.That(invalidPatch.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        var number = "00" + string.Concat(Guid.NewGuid().ToByteArray().Select(b => b.ToString("D3")));
+        var valid = await client.PatchAsJsonAsync($"/patients/{patient.Id}", new { identificationNumber = number }, ApiJson.Options);
+        await Assert.That(valid.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        var fetched = await client.GetFromJsonAsync<JsonElement>($"/patients/{patient.Id}", ApiJson.Options);
+        await Assert.That(fetched.GetProperty("identificationNumber").GetString()).IsEqualTo(number);
+    }
+
     [Test]
     public async Task Create_PersistsPatientVisitAndVitals()
     {
@@ -32,7 +58,7 @@ public sealed class PatientTests(AppFixture fixture)
             new
             {
                 name = "Siti Aminah",
-                identificationNumber = $"NID-{code}",
+                identificationNumber = string.Concat(Guid.NewGuid().ToByteArray().Select(b => b.ToString("D3"))),
                 contactNo = "011223344",
                 gender = Gender.Female,
                 dateOfBirth = new DateTimeOffset(1990, 5, 1, 0, 0, 0, TimeSpan.Zero),
@@ -166,7 +192,7 @@ public sealed class PatientTests(AppFixture fixture)
         await client.LoginAsync();
         var code = ClinicSamples.Code();
         var village = await ClinicSamples.CreateVillageAsync(client, code);
-        var identificationNumber = $"NID-{Guid.NewGuid():N}";
+        var identificationNumber = string.Concat(Guid.NewGuid().ToByteArray().Select(b => b.ToString("D3")));
         await ClinicSamples.RegisterAsync(
             client,
             village.Id,
@@ -177,7 +203,7 @@ public sealed class PatientTests(AppFixture fixture)
             client,
             village.Id,
             $"Second {code}",
-            $"NID-{Guid.NewGuid():N}"
+            string.Concat(Guid.NewGuid().ToByteArray().Select(b => b.ToString("D3")))
         );
 
         // Act
