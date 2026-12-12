@@ -8,6 +8,29 @@ namespace SaBai.Tests.Records;
 public sealed class VitalsTests(AppFixture fixture)
 {
     [Test]
+    public async Task BmiLimit_BlocksCreateAndEffectivePartialUpdates()
+    {
+        var client = fixture.CreateApiClient();
+        await client.LoginAsync();
+        var (_, visitId) = await RegisterAsync(client);
+        var rejected = await client.PostAsJsonAsync("/vitals", new { visitId, height = 100m, weight = 60.01m }, ApiJson.Options);
+        await Assert.That(rejected.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        var created = await client.PostAsJsonAsync("/vitals", new { visitId, height = 100m, weight = 60m }, ApiJson.Options);
+        await Assert.That(created.StatusCode).IsEqualTo(HttpStatusCode.Created);
+        var body = await created.Content.ReadFromJsonAsync<JsonElement>(ApiJson.Options);
+        var id = ClinicSetup.ReadGuid(body, "id");
+        var byVisit = await client.PatchAsJsonAsync($"/visits/{visitId}/vitals", new { weight = 61m }, ApiJson.Options);
+        await Assert.That(byVisit.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        var byId = await client.PatchAsJsonAsync($"/vitals/{id}", new { height = 99m }, ApiJson.Options);
+        await Assert.That(byId.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        var unchanged = await client.GetFromJsonAsync<JsonElement>($"/vitals/{id}", ApiJson.Options);
+        await Assert.That(unchanged.GetProperty("height").GetDecimal()).IsEqualTo(100m);
+        await Assert.That(unchanged.GetProperty("weight").GetDecimal()).IsEqualTo(60m);
+        var corrected = await client.PatchAsJsonAsync($"/vitals/{id}", new { height = 200m, weight = 100m }, ApiJson.Options);
+        await Assert.That(corrected.StatusCode).IsEqualTo(HttpStatusCode.OK);
+    }
+
+    [Test]
     public async Task Create_ThenGet_ReturnsTemperature()
     {
         // Arrange

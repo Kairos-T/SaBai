@@ -1,3 +1,4 @@
+import { bmiError } from "@/lib/utils/measurement-warnings";
 import { z } from "zod";
 
 /**
@@ -51,9 +52,8 @@ const integerField = (label: string) =>
   );
 
 /**
- * The vitals form. Only rules the API already accepts or the database would
- * fail on are applied here; the API itself validates nothing beyond the visit
- * id. Blank number inputs parse to `null` and an explicit 0 stays 0.
+ * The vitals form checks database bounds and the shared BMI limit.
+ * Blank number inputs parse to `null` and an explicit 0 stays 0.
  */
 export const vitalsFormSchema = z.object({
   height: decimalField("Height", numericMax(5, 2)),
@@ -73,6 +73,9 @@ export const vitalsFormSchema = z.object({
   hba1c: decimalField("HbA1c", numericMax(5, 2)),
   others: z.string().nullable().optional(),
   visitSelect: z.string().optional(),
+}).superRefine((values, context) => {
+  const message = bmiError(values.height ?? null, values.weight ?? null);
+  if (message) context.addIssue({ code: 'custom', path: ['weight'], message });
 });
 
 export type VitalsFormInput = z.input<typeof vitalsFormSchema>;

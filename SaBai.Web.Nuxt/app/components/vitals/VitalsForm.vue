@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { measurementWarnings } from '~/classic/lib/utils/measurement-warnings'
+import { bmiError, measurementWarnings } from '~/classic/lib/utils/measurement-warnings'
 import { PhFloppyDisk } from '@phosphor-icons/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
@@ -134,6 +134,7 @@ const bloodPressureStatus = computed(() =>
     ? classifyBloodPressure(Number(form.value.systolic), Number(form.value.diastolic))
     : null,
 )
+const bmiIssue = computed(() => bmiError(chartHeight.value, chartWeight.value))
 const measurementNotes = computed(() => measurementWarnings(chartHeight.value, chartWeight.value, calculateAge(props.patient.dateOfBirth, props.visitDate)))
 const bmi = computed(() => computeBmi(form.value.height || null, form.value.weight || null))
 
@@ -148,6 +149,7 @@ const saving = computed(() => createVitalsMutation.isPending.value || updateVita
 async function submit() {
   if (saving.value || submitting.value || isLoading.value)
     return
+  if (bmiIssue.value) return
   if (!isDirty.value) {
     toast('No changes to save.')
     return
@@ -226,6 +228,7 @@ const CHART_ROWS = 5
     />
     <!-- Units are shown inside each field, so the visible labels leave them out; the accessible name keeps them. -->
     <AppPanel title="Body measurements">
+      <p v-if="bmiIssue" class="mb-3 text-xs text-destructive touch:text-sm" role="alert">{{ bmiIssue }}</p>
       <div v-if="measurementNotes.length" class="mb-3 text-xs text-warning touch:text-sm" role="status">
         <p v-for="note in measurementNotes" :key="note">{{ note }}</p>
       </div>
@@ -348,7 +351,7 @@ const CHART_ROWS = 5
 
     <SaveBar class="mt-0!" :class="showChart && 'min-[1128px]:col-start-1'">
       <span v-if="isDirty" class="text-xs font-semibold text-warning touch:text-sm">Unsaved changes</span>
-      <Button type="submit" variant="success" :disabled="saving">
+      <Button type="submit" variant="success" :disabled="saving || !!bmiIssue">
         <PhFloppyDisk aria-hidden="true" />
         {{ saving ? 'Saving…' : 'Save vitals' }}
       </Button>
