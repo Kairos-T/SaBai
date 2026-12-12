@@ -172,7 +172,7 @@ function onSubmit(e: Event) {
           type="text"
         />
         <RHFInput
-          name="contactNo" digits-only placeholder="eg 088 234 567"
+          name="contactNo" digits-only placeholder="eg 088234567"
           label="Contact Number"
           type="text"
         />

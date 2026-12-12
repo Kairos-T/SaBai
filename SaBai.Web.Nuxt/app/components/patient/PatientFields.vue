@@ -74,7 +74,7 @@ const cards = [
         :type="f.type"
         :autocomplete="f.autocomplete"
         :inputmode="f.key === 'name' ? undefined : 'numeric'"
-        :placeholder="f.key === 'identificationNumber' ? 'eg. 100123456' : f.key === 'contactNo' ? 'eg 088 234 567' : undefined"
+        :placeholder="f.key === 'identificationNumber' ? 'eg. 100123456' : f.key === 'contactNo' ? 'eg 088234567' : undefined"
         :aria-describedby="describedby"
         :aria-invalid="invalid || undefined"
         :data-field="f.key"

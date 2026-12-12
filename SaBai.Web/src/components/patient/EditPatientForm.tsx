@@ -168,7 +168,7 @@ export default function EditPatientForm({
             type="text"
           />
           <RHFInput
-            name="contactNo" digitsOnly placeholder="eg 088 234 567"
+            name="contactNo" digitsOnly placeholder="eg 088234567"
             label="Contact Number"
             type="text"
           />

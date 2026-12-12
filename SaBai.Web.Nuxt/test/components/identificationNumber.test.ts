@@ -9,7 +9,7 @@ import { mountWithApp, settle, waitFor } from './support'
 const ClassicHarness = defineComponent({
   components: { FormProvider, RHFInput },
   setup() { const form = useForm({ defaultValues: { identificationNumber: '', contactNo: '' } }); return { form } },
-  template: '<FormProvider v-bind="form"><RHFInput name="identificationNumber" label="Identification number" type="text" digits-only placeholder="eg. 100123456" /><RHFInput name="contactNo" label="Phone number" type="text" digits-only placeholder="eg 088 234 567" /></FormProvider>',
+  template: '<FormProvider v-bind="form"><RHFInput name="identificationNumber" label="Identification number" type="text" digits-only placeholder="eg. 100123456" /><RHFInput name="contactNo" label="Phone number" type="text" digits-only placeholder="eg 088234567" /></FormProvider>',
 })
 const NewHarness = defineComponent({
   components: { PatientFields },
@@ -20,8 +20,8 @@ const NewHarness = defineComponent({
 for (const [name, component, selector, key, placeholder] of [
   ['current ID', NewHarness, '[data-field="identificationNumber"]', 'identificationNumber', 'eg. 100123456'],
   ['classic ID', ClassicHarness, '#identificationNumber', 'identificationNumber', 'eg. 100123456'],
-  ['current phone', NewHarness, '[data-field="contactNo"]', 'contactNo', 'eg 088 234 567'],
-  ['classic phone', ClassicHarness, '#contactNo', 'contactNo', 'eg 088 234 567'],
+  ['current phone', NewHarness, '[data-field="contactNo"]', 'contactNo', 'eg 088234567'],
+  ['classic phone', ClassicHarness, '#contactNo', 'contactNo', 'eg 088234567'],
 ] as const) {
   describe(`${name} identification number`, () => {
     it('rejects letters and pasted non-digits, warns, and preserves leading zeros', async () => {
@@ -35,7 +35,7 @@ for (const [name, component, selector, key, placeholder] of [
         await settle()
         expect((input.element as HTMLInputElement).value).toBe('088234567')
       }
-      if (name.startsWith('current')) expect(wrapper.get('[data-field="contactNo"]').attributes('placeholder')).toBe('eg 088 234 567')
+      if (name.startsWith('current')) expect(wrapper.get('[data-field="contactNo"]').attributes('placeholder')).toBe('eg 088234567')
       await input.setValue('NA')
       await settle()
       expect((input.element as HTMLInputElement).value).toBe('')

@@ -5,14 +5,14 @@ import { RHFInput } from '@/components/interactive/RHF/RHFInput';
 
 function Form() {
   const methods = useForm({ defaultValues: { identificationNumber: '', contactNo: '' } });
-  return <FormProvider {...methods}><RHFInput name="identificationNumber" label="Identification number" type="text" digitsOnly placeholder="eg. 100123456" /><RHFInput name="contactNo" label="Phone number" type="text" digitsOnly placeholder="eg 088 234 567" /></FormProvider>;
+  return <FormProvider {...methods}><RHFInput name="identificationNumber" label="Identification number" type="text" digitsOnly placeholder="eg. 100123456" /><RHFInput name="contactNo" label="Phone number" type="text" digitsOnly placeholder="eg 088234567" /></FormProvider>;
 }
 
 it.each(['Identification number', 'Phone number'])('accepts only digits in %s, warns, and preserves zeros', async (label) => {
   const user = userEvent.setup();
   render(<Form />);
   const input = screen.getByLabelText(label);
-  expect(input).toHaveAttribute('placeholder', label === 'Phone number' ? 'eg 088 234 567' : 'eg. 100123456');
+  expect(input).toHaveAttribute('placeholder', label === 'Phone number' ? 'eg 088234567' : 'eg. 100123456');
   expect(input).toHaveAttribute('inputmode', 'numeric');
   await user.type(input, 'NIL');
   expect(input).toHaveValue('');
