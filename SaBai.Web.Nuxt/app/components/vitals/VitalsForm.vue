@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { measurementWarnings } from '~/classic/lib/utils/measurement-warnings'
 import { PhFloppyDisk } from '@phosphor-icons/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
@@ -133,6 +134,7 @@ const bloodPressureStatus = computed(() =>
     ? classifyBloodPressure(Number(form.value.systolic), Number(form.value.diastolic))
     : null,
 )
+const measurementNotes = computed(() => measurementWarnings(chartHeight.value, chartWeight.value, calculateAge(props.patient.dateOfBirth, props.visitDate)))
 const bmi = computed(() => computeBmi(form.value.height || null, form.value.weight || null))
 
 const formEl = ref<HTMLFormElement>()
@@ -224,6 +226,9 @@ const CHART_ROWS = 5
     />
     <!-- Units are shown inside each field, so the visible labels leave them out; the accessible name keeps them. -->
     <AppPanel title="Body measurements">
+      <div v-if="measurementNotes.length" class="mb-3 text-xs text-warning touch:text-sm" role="status">
+        <p v-for="note in measurementNotes" :key="note">{{ note }}</p>
+      </div>
       <div class="grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-4">
         <FormField v-slot="{ id }" label="Height">
           <NumericInput :id="id" v-model="form.height" size="lg" unit="cm" step="0.1" aria-label="Height (cm)" :class="flagClass('height')" />
