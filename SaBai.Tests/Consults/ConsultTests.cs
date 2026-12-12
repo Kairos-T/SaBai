@@ -347,7 +347,7 @@ public sealed class ConsultTests(AppFixture fixture)
                 drugAllergy = "None",
                 villageCodeId = villageId,
                 contactNo = suffix,
-                identificationNumber = suffix,
+                identificationNumber = string.Concat(Guid.NewGuid().ToByteArray().Select(b => b.ToString("D3"))),
                 hasPoorCard = false,
                 hasBS2Card = false,
                 hasSabaiCard = false,

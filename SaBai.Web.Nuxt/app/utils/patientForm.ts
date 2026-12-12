@@ -41,6 +41,8 @@ export function validatePatientForm(values: PatientFormValues) {
     if (!cleanKhmerText(String(values[key] ?? '')))
       errors[key] = `${LABELS[key]} is required.`
   }
+  if (!/^[0-9]*$/.test(values.identificationNumber.trim()))
+    errors.identificationNumber = "Use numbers only for the identification number. Leave it blank if unknown."
   return errors
 }
 

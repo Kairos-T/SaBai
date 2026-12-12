@@ -31,7 +31,7 @@ function dobYearsAgo(years: number) {
 const adult = {
   id: "a0000000-0000-4000-8000-000000000001",
   name: "John",
-  identificationNumber: "ID",
+  identificationNumber: "00123456",
   contactNo: "+65 123",
   gender: "male",
   dateOfBirth: "1985-03-15T00:00:00Z",
@@ -80,6 +80,20 @@ describe("EditPatientForm registration fields", () => {
   beforeEach(() => {
     mocks.patch.mockReset();
     mocks.patch.mockResolvedValue({});
+  });
+
+  it("requires correcting a legacy nonnumeric ID without rewriting it on open", async () => {
+    const user = userEvent.setup();
+    render({ ...adult, identificationNumber: "NA" });
+    const input = screen.getByLabelText("Identification Number");
+    expect(input).toHaveValue("NA");
+    await user.click(save());
+    expect(await screen.findByText(/Use numbers only/)).toBeInTheDocument();
+    expect(mocks.patch).not.toHaveBeenCalled();
+    await user.clear(input);
+    await user.click(save());
+    await waitFor(() => expect(mocks.patch).toHaveBeenCalled());
+    expect(sentBody().identificationNumber).toBe("");
   });
 
   it("prefills registration remarks and sends nothing for them when unchanged", async () => {

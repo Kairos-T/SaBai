@@ -159,7 +159,7 @@ export default function RegistrationPage({
         >
           <RHFInput name="name" label="Name" type="text" isRequired />
           <RHFInput
-            name="identificationNumber"
+            name="identificationNumber" digitsOnly placeholder="100123456"
             label="Identification Number"
             type="text"
           />

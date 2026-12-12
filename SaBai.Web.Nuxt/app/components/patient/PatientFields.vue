@@ -10,6 +10,14 @@ import type { PatientFormValues } from '~/utils/patientForm'
 const model = defineModel<PatientFormValues>({ required: true })
 const props = defineProps<{ errors: Partial<Record<keyof PatientFormValues, string>> }>()
 
+const identificationWarning = ref(false)
+function checkIdentificationInput(key: string, event: Event) {
+  if (key !== 'identificationNumber') return
+  const input = event.target as HTMLInputElement
+  identificationWarning.value = /[^0-9]/.test(input.value)
+  input.value = input.value.replace(/[^0-9]/g, '')
+}
+
 const textFields = [
   { key: 'name', label: 'Name', type: 'text', autocomplete: 'off', required: true },
   { key: 'identificationNumber', label: 'Identification number', type: 'text', autocomplete: 'off', required: false },
@@ -57,13 +65,16 @@ const cards = [
       v-slot="{ id, describedby, invalid }"
       :label="f.label"
       :required="f.required"
-      :error="props.errors[f.key]"
+      :error="f.key === 'identificationNumber' && identificationWarning ? 'Use numbers only for the identification number. Leave it blank if unknown.' : props.errors[f.key]"
     >
       <Input
         :id="id"
         v-model="model[f.key]"
+        @input.capture="checkIdentificationInput(f.key, $event)"
         :type="f.type"
         :autocomplete="f.autocomplete"
+        :inputmode="f.key === 'identificationNumber' ? 'numeric' : undefined"
+        :placeholder="f.key === 'identificationNumber' ? '100123456' : undefined"
         :aria-describedby="describedby"
         :aria-invalid="invalid || undefined"
         :data-field="f.key"

@@ -1,10 +1,11 @@
-import { DetailedHTMLProps, HTMLAttributes, InputHTMLAttributes } from "react";
+import { useState, DetailedHTMLProps, HTMLAttributes, InputHTMLAttributes } from "react";
 import { RegisterOptions, useFormContext } from "react-hook-form";
 import { useRHFRegister } from "./useRHFRegister";
 import { IsRequiredStar } from "@/components/IsRequiredStar";
 import { clsx } from "clsx";
 
 type RHFInputProps = {
+  digitsOnly?: boolean;
   name: string;
   label: string;
   isRequired?: boolean;
@@ -54,6 +55,7 @@ type RHFInputProps = {
 
 export function RHFInput({
   name,
+  digitsOnly = false,
   label,
   isRequired = false,
   className = "",
@@ -65,12 +67,13 @@ export function RHFInput({
     name,
     label,
     isRequired,
-    registerOptions,
+    { ...registerOptions, ...(digitsOnly ? { pattern: { value: /^[0-9]*$/, message: "Use numbers only for the identification number. Leave it blank if unknown." } } : {}) },
   );
 
   const { formState } = useFormContext();
   const fieldError = formState?.errors?.[name];
 
+  const [digitsWarning, setDigitsWarning] = useState(false);
   const isCheckbox = type === "checkbox";
   const isNumber = type === "number";
 
@@ -129,6 +132,15 @@ export function RHFInput({
         type={type}
         {...registerProps}
         {...props}
+        {...(digitsOnly && {
+          inputMode: 'numeric' as const,
+          onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+            setDigitsWarning(/[^0-9]/.test(event.target.value));
+            event.target.value = event.target.value.replace(/[^0-9]/g, '');
+            void registerProps.onChange(event);
+            props.onChange?.(event);
+          },
+        })}
         {...(isNumber && {
           onKeyDown: handleNumberKeyDown,
           onPaste: handleNumberPaste,
@@ -141,6 +153,7 @@ export function RHFInput({
         ])}
       />
 
+      {digitsWarning && <p className="text-sm text-red-400" role="status">Use numbers only for the identification number. Leave it blank if unknown.</p>}
       {fieldError && (
         <p className="mt-1 text-sm text-red-400">
           {fieldError.message?.toString()}

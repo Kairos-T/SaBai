@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useAttrs } from 'vue'
+import { computed, ref, useAttrs } from 'vue'
 import IsRequiredStar from '~/classic/components/IsRequiredStar.vue'
 import { useFormContext, type RegisterOptions } from '~/classic/lib/form'
 import { useRHFRegister } from './useRHFRegister'
@@ -35,6 +35,7 @@ defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(
   defineProps<{
+    digitsOnly?: boolean
     name: string
     label: string
     isRequired?: boolean
@@ -59,7 +60,7 @@ const registerProps = useRHFRegister(
   () => props.name,
   () => props.label,
   () => props.isRequired,
-  () => props.registerOptions,
+  () => ({ ...props.registerOptions, ...(props.digitsOnly ? { pattern: { value: /^[0-9]*$/, message: 'Use numbers only for the identification number. Leave it blank if unknown.' } } : {}) }),
 )
 
 const { formState } = useFormContext()
@@ -95,6 +96,22 @@ const handleNumberPaste = (event: ClipboardEvent) => {
     event.preventDefault()
   }
   userPaste(event)
+}
+
+const digitsWarning = ref(false)
+function inputProps() {
+  const registered = { ...registerProps(), ...inputAttrs.value }
+  if (!props.digitsOnly) return registered
+  return {
+    ...registered,
+    inputmode: 'numeric' as const,
+    onInput: (event: Event) => {
+      const input = event.target as HTMLInputElement
+      digitsWarning.value = /[^0-9]/.test(input.value)
+      input.value = input.value.replace(/[^0-9]/g, '')
+      registered.onInput?.(event)
+    },
+  }
 }
 
 // Kept as one string so the rendered `class` is character for character React's.
@@ -134,7 +151,7 @@ const inputAttrs = computed(() => {
     <input
       :id="name"
       :type="type"
-      v-bind="{ ...registerProps(), ...inputAttrs }"
+      v-bind="inputProps()"
       :class="[
         'border border-gray-300 rounded bg-white px-3 py-2 placeholder:text-slate-400 transition focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-blue-400',
         fieldError && 'border-red-400 focus:ring-red-300 focus:border-red-400',
@@ -144,6 +161,7 @@ const inputAttrs = computed(() => {
       @paste="isNumber ? handleNumberPaste($event) : userPaste($event)"
     />
 
+    <p v-if="digitsWarning" class="text-sm text-red-400" role="status">Use numbers only for the identification number. Leave it blank if unknown.</p>
     <p v-if="fieldError" class="mt-1 text-sm text-red-400">
       {{ fieldError.message?.toString() }}
     </p>
