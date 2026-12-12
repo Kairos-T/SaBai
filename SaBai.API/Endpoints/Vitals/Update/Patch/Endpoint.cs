@@ -86,6 +86,7 @@ public sealed class Endpoint(AppDbContext db) : Endpoint<Request, Response>
             entity.Others = FreeText.Normalize(req.Others);
         }
 
+        entity.EnsureBmiWithinLimit();
         await db.SaveChangesAsync(ct);
         await Send.OkAsync(Response.From(entity), ct);
     }

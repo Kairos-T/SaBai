@@ -49,7 +49,8 @@ import {
   isHeartRateFlag,
   type ClinicalFlag,
 } from "@/lib/utils/vitals";
-import { formatPatientNameWithId } from "@/lib/utils/patient";
+import { bmiError, measurementWarnings } from "@/lib/utils/measurement-warnings";
+import { calculateAge, formatPatientNameWithId } from "@/lib/utils/patient";
 
 export default function PatientVitalsPage() {
   const router = useRouter();
@@ -239,6 +240,8 @@ function VitalsForm({
 
   const chartHeight = heightValue ? parseFloat(String(heightValue)) : null;
   const chartWeight = weightValue ? parseFloat(String(weightValue)) : null;
+  const bmiIssue = bmiError(chartHeight, chartWeight);
+  const measurementNotes = measurementWarnings(chartHeight, chartWeight, calculateAge(patient.dateOfBirth, new Date(visitDate)));
   const showChart = patientAge >= 2 && patientAge <= 18;
   const lowHeightAndWeight = hasLowHeightAndWeight(chartHeight, chartWeight);
 
@@ -412,6 +415,12 @@ function VitalsForm({
             step="0.1"
           />
         </div>
+        {bmiIssue && <p className="mt-3 text-sm text-destructive" role="alert">{bmiIssue}</p>}
+        {measurementNotes.length > 0 && (
+          <div className="mt-3 text-sm text-warning" role="status">
+            {measurementNotes.map(note => <p key={note}>{note}</p>)}
+          </div>
+        )}
         {showChart && lowHeightAndWeight && (
           <div
             role="alert"

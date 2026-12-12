@@ -4,6 +4,12 @@ namespace SaBai.API.Domain;
 
 public sealed class Vitals : ITrackedEntity
 {
+    public void EnsureBmiWithinLimit()
+    {
+        if (Height is > 0 && Weight is > 0 && Weight > 60m * (Height.Value / 100m) * (Height.Value / 100m))
+            throw new BadRequestException("BMI must be 60 or below. Please check the height and weight, including cm and kg units.");
+    }
+
     /// <summary>
     /// Whether vitals were actually taken: the record holds at least one measurement. Registering a child with
     /// child-health or puberty answers opens an empty record to hang them on (they are stored under it), which is

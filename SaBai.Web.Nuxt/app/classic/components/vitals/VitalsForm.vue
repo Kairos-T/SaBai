@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { bmiError, measurementWarnings } from '~/classic/lib/utils/measurement-warnings'
+import { calculateAge } from '~/classic/lib/utils/patient'
 import { computed, onMounted, watch as vueWatch } from 'vue'
 import { useFirstLoad } from '~/composables/useFirstLoad'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
@@ -61,6 +63,8 @@ const chartHeight = computed(() =>
 const chartWeight = computed(() =>
   weightValue.value ? parseFloat(String(weightValue.value)) : null,
 )
+const bmiIssue = computed(() => bmiError(chartHeight.value, chartWeight.value))
+const measurementNotes = computed(() => measurementWarnings(chartHeight.value, chartWeight.value, calculateAge(props.patient.dateOfBirth, new Date(props.visitDate))))
 const showChart = computed(() => patientAge.value >= 2 && patientAge.value <= 18)
 const lowHeightAndWeight = computed(() =>
   hasLowHeightAndWeight(chartHeight.value, chartWeight.value),
@@ -226,6 +230,10 @@ const onSubmit = (data: VitalsFormOutput) => {
         <RHFInput name="height" label="Height (cm)" type="number" step="0.1" />
         <RHFInput name="weight" label="Weight (kg)" type="number" step="0.01" />
         <RHFInput name="temperature" label="Body Temperature (°C)" type="number" step="0.1" />
+      </div>
+      <p v-if="bmiIssue" class="mt-3 text-sm text-destructive" role="alert">{{ bmiIssue }}</p>
+      <div v-if="measurementNotes.length" class="mt-3 text-sm text-warning" role="status">
+        <p v-for="note in measurementNotes" :key="note">{{ note }}</p>
       </div>
       <div
         v-if="showChart && lowHeightAndWeight"

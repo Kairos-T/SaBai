@@ -62,6 +62,7 @@ public sealed class Endpoint(AppDbContext db) : Endpoint<Request, Response>
             Hba1c = req.Hba1c,
             Others = FreeText.Normalize(req.Others),
         };
+        vitals.EnsureBmiWithinLimit();
         db.Vitals.Add(vitals);
         try
         {
